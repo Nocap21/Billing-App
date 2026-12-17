@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BillingApp.Api/BillingApp.Api.csproj" />
+    <Project Path="src/BillingApp.Core/BillingApp.Core.csproj" />
+    <Project Path="src/BillingApp.Infrastructure/BillingApp.Infrastructure.csproj" />
+    <Project Path="src/BillingApp.Services/BillingApp.Services.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BillingApp.Tests/BillingApp.Tests.csproj" />
+  </Folder>
+</Solution>

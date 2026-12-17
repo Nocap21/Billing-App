@@ -1,0 +1,17 @@
+<div class="container py-4">
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h1 class="h4 mb-3">Admin Area</h1>
+
+      @if (isLoading()) {
+        <p class="text-muted">Verifying admin access...</p>
+      } @else if (errorMessage()) {
+        <div class="alert alert-danger">{{ errorMessage() }}</div>
+      } @else {
+        <div class="alert alert-success">{{ message() }}</div>
+      }
+
+      <a routerLink="/home" class="btn btn-outline-secondary">Back to Home</a>
+    </div>
+  </div>
+</div>

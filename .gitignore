@@ -1,0 +1,23 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.trx
+*.coverage
+appsettings.*.local.json
+
+# Angular / Node
+billing-ui/node_modules/
+billing-ui/dist/
+billing-ui/.angular/
+billing-ui/coverage/
+billing-ui/tmp/
+
+# OS / IDE
+.DS_Store
+Thumbs.db

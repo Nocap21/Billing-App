@@ -1,0 +1,25 @@
+<div class="container py-4">
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h1 class="h4 mb-3">Welcome to Billing App</h1>
+      <p class="mb-2">
+        <strong>Email:</strong> {{ authService.email() }}
+      </p>
+      <p class="mb-4">
+        <strong>Role:</strong>
+        <span class="badge bg-secondary ms-1">{{ authService.role() }}</span>
+      </p>
+
+      <div class="d-flex gap-2">
+        @if (authService.isAdmin()) {
+          <a routerLink="/admin" class="btn btn-outline-primary">
+            Go to Admin Page
+          </a>
+        }
+        <button type="button" class="btn btn-outline-danger" (click)="authService.logout()">
+          Logout
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
