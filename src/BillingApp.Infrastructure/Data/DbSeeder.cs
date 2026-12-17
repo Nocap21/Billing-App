@@ -1,6 +1,7 @@
 using BillingApp.Core.Constants;
 using BillingApp.Core.Entities;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -44,6 +45,22 @@ public static class DbSeeder
                 configuration["Seed:BillingStaff:Password"],
                 AppRoles.BillingStaff,
                 "Seed:BillingStaff");
+        }
+
+        var dbContext = serviceProvider.GetRequiredService<BillingDbContext>();
+        if (!await dbContext.BusinessProfiles.AnyAsync())
+        {
+            var now = DateTime.UtcNow;
+            dbContext.BusinessProfiles.Add(new BusinessProfile
+            {
+                Name = "My Business",
+                StateCode = "27",
+                Address = string.Empty,
+                Gstin = null,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            });
+            await dbContext.SaveChangesAsync();
         }
     }
 

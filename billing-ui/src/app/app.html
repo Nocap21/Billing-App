@@ -2,8 +2,18 @@
   <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
     <div class="container">
       <a class="navbar-brand" routerLink="/home">Billing App</a>
-      <div class="navbar-nav me-auto">
+      <div class="navbar-nav me-auto flex-row flex-wrap gap-2">
         <a class="nav-link" routerLink="/home" routerLinkActive="active">Home</a>
+        <a class="nav-link" routerLink="/categories" routerLinkActive="active">Categories</a>
+        <a class="nav-link" routerLink="/tax-rates" routerLinkActive="active">Tax Rates</a>
+        <a class="nav-link" routerLink="/items" routerLinkActive="active">Items</a>
+        @if (authService.isAdmin()) {
+          <a class="nav-link" routerLink="/suppliers" routerLinkActive="active">Suppliers</a>
+        }
+        <a class="nav-link" routerLink="/customers" routerLinkActive="active">Customers</a>
+        <a class="nav-link" routerLink="/business-profile" routerLinkActive="active">
+          Business Profile
+        </a>
         @if (authService.isAdmin()) {
           <a class="nav-link" routerLink="/admin" routerLinkActive="active">Admin</a>
         }

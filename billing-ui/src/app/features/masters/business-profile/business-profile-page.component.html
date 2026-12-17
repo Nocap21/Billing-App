@@ -1,0 +1,90 @@
+<div class="container py-4">
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <h1 class="h4 mb-3">Business Profile</h1>
+
+          @if (errorMessage()) {
+            <div class="alert alert-danger" role="alert">{{ errorMessage() }}</div>
+          }
+
+          @if (successMessage()) {
+            <div class="alert alert-success" role="alert">{{ successMessage() }}</div>
+          }
+
+          @if (isLoading()) {
+            <div class="text-center py-4">
+              <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+            </div>
+          } @else {
+            <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+              <div class="mb-3">
+                <label for="bp-name" class="form-label">Business Name</label>
+                <input
+                  id="bp-name"
+                  type="text"
+                  class="form-control"
+                  formControlName="name"
+                  [class.is-invalid]="form.controls.name.touched && form.controls.name.invalid"
+                />
+                @if (form.controls.name.touched && form.controls.name.invalid) {
+                  <div class="invalid-feedback">Business name is required.</div>
+                }
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                  <label for="bp-state" class="form-label">State Code (2 digits)</label>
+                  <input
+                    id="bp-state"
+                    type="text"
+                    maxlength="2"
+                    class="form-control"
+                    formControlName="stateCode"
+                    [class.is-invalid]="
+                      form.controls.stateCode.touched && form.controls.stateCode.invalid
+                    "
+                  />
+                  @if (form.controls.stateCode.touched && form.controls.stateCode.invalid) {
+                    <div class="invalid-feedback">State code must be 2 digits.</div>
+                  }
+                </div>
+                <div class="col-md-8">
+                  <label for="bp-gstin" class="form-label">GSTIN (optional)</label>
+                  <input
+                    id="bp-gstin"
+                    type="text"
+                    maxlength="15"
+                    class="form-control text-uppercase"
+                    formControlName="gstin"
+                  />
+                </div>
+              </div>
+
+              <div class="mb-4">
+                <label for="bp-address" class="form-label">Address</label>
+                <textarea
+                  id="bp-address"
+                  rows="3"
+                  class="form-control"
+                  formControlName="address"
+                ></textarea>
+              </div>
+
+              @if (authService.isAdmin()) {
+                <button type="submit" class="btn btn-primary" [disabled]="isSaving()">
+                  {{ isSaving() ? 'Saving...' : 'Save Business Profile' }}
+                </button>
+              } @else {
+                <p class="text-muted small mb-0">Only Admin users can edit the business profile.</p>
+              }
+            </form>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

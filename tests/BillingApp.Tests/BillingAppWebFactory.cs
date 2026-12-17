@@ -1,8 +1,10 @@
+using BillingApp.Core.Entities;
 using BillingApp.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,7 +45,9 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
             services.RemoveAll<IDbContextOptionsConfiguration<BillingDbContext>>();
 
             services.AddDbContext<BillingDbContext>(options =>
-                options.UseSqlite(_connection));
+                options.UseSqlite(_connection)
+                    .AddInterceptors(new SqliteRowVersionInterceptor())
+                    .ReplaceService<IModelCustomizer, SqliteRowVersionModelCustomizer>());
         });
     }
 
@@ -56,5 +60,63 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
     {
         await _connection.DisposeAsync();
         await base.DisposeAsync();
+    }
+
+    private sealed class SqliteRowVersionModelCustomizer : RelationalModelCustomizer
+    {
+        public SqliteRowVersionModelCustomizer(ModelCustomizerDependencies dependencies)
+            : base(dependencies)
+        {
+        }
+
+        public override void Customize(ModelBuilder modelBuilder, DbContext context)
+        {
+            base.Customize(modelBuilder, context);
+
+            modelBuilder.Entity<Item>()
+                .Property(x => x.RowVersion)
+                .ValueGeneratedNever()
+                .IsConcurrencyToken();
+        }
+    }
+
+    private sealed class SqliteRowVersionInterceptor : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            UpdateRowVersions(eventData.Context);
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        public override InterceptionResult<int> SavingChanges(
+            DbContextEventData eventData,
+            InterceptionResult<int> result)
+        {
+            UpdateRowVersions(eventData.Context);
+            return base.SavingChanges(eventData, result);
+        }
+
+        private static void UpdateRowVersions(DbContext? context)
+        {
+            if (context is null)
+            {
+                return;
+            }
+
+            foreach (var entry in context.ChangeTracker.Entries<Item>())
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray()[..8];
+                }
+                else if (entry.State == EntityState.Modified)
+                {
+                    entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
+                }
+            }
+        }
     }
 }

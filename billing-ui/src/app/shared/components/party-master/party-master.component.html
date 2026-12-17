@@ -1,0 +1,194 @@
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">{{ title() }}</h1>
+    @if (canCreateOrEdit()) {
+      <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">
+        Add {{ singular() }}
+      </button>
+    }
+  </div>
+
+  @if (showForm() && canCreateOrEdit()) {
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6 mb-3">{{ editingId() ? 'Edit ' + singular() : 'New ' + singular() }}</h2>
+
+        @if (formError()) {
+          <div class="alert alert-danger py-2" role="alert">{{ formError() }}</div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="party-name" class="form-label">Name</label>
+              <input
+                id="party-name"
+                type="text"
+                class="form-control"
+                formControlName="name"
+                [class.is-invalid]="form.controls.name.touched && form.controls.name.invalid"
+              />
+              @if (form.controls.name.touched && form.controls.name.invalid) {
+                <div class="invalid-feedback">Name is required.</div>
+              }
+            </div>
+            <div class="col-md-3">
+              <label for="party-phone" class="form-label">Phone</label>
+              <input id="party-phone" type="text" class="form-control" formControlName="phone" />
+            </div>
+            <div class="col-md-3">
+              <label for="party-email" class="form-label">Email</label>
+              <input
+                id="party-email"
+                type="email"
+                class="form-control"
+                formControlName="email"
+                [class.is-invalid]="form.controls.email.touched && form.controls.email.invalid"
+              />
+              @if (form.controls.email.touched && form.controls.email.hasError('email')) {
+                <div class="invalid-feedback">Enter a valid email address.</div>
+              }
+            </div>
+
+            <div class="col-md-3">
+              <label for="party-state" class="form-label">State Code (2 digits)</label>
+              <input
+                id="party-state"
+                type="text"
+                maxlength="2"
+                class="form-control"
+                formControlName="stateCode"
+                [class.is-invalid]="
+                  form.controls.stateCode.touched && form.controls.stateCode.invalid
+                "
+              />
+              @if (form.controls.stateCode.touched && form.controls.stateCode.invalid) {
+                <div class="invalid-feedback">State code must be 2 digits (e.g. 27).</div>
+              }
+            </div>
+
+            <div class="col-md-4">
+              <label for="party-gstin" class="form-label">GSTIN (optional)</label>
+              <input
+                id="party-gstin"
+                type="text"
+                maxlength="15"
+                class="form-control text-uppercase"
+                formControlName="gstin"
+              />
+            </div>
+
+            <div class="col-md-5">
+              <label for="party-address" class="form-label">Address</label>
+              <input id="party-address" type="text" class="form-control" formControlName="address" />
+            </div>
+          </div>
+
+          <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary" [disabled]="isSaving()">
+              {{ isSaving() ? 'Saving...' : 'Save' }}
+            </button>
+            <button type="button" class="btn btn-outline-secondary" (click)="cancelForm()">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  <app-list-filter-bar
+    [searchPlaceholder]="'Search ' + title().toLowerCase() + ' by name, phone, or GSTIN...'"
+    (searchChange)="onSearchChange($event)"
+    (isActiveChange)="onIsActiveChange($event)"
+  />
+
+  @if (listError()) {
+    <div class="alert alert-danger" role="alert">{{ listError() }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-4">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="alert alert-light border text-center text-muted">
+      No {{ title().toLowerCase() }} found.
+    </div>
+  } @else {
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Name</th>
+            <th>Phone / Email</th>
+            <th>State</th>
+            <th>GSTIN</th>
+            <th>Status</th>
+            @if (canCreateOrEdit() || canToggleActive()) {
+              <th class="text-end">Actions</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (party of items(); track party.id) {
+            <tr>
+              <td>
+                {{ party.name }}
+                @if (party.address) {
+                  <small class="text-muted d-block">{{ party.address }}</small>
+                }
+              </td>
+              <td>
+                {{ party.phone || '-' }}
+                @if (party.email) {
+                  <small class="text-muted d-block">{{ party.email }}</small>
+                }
+              </td>
+              <td>{{ party.stateCode }}</td>
+              <td>{{ party.gstin || '-' }}</td>
+              <td>
+                <span class="badge" [class.bg-success]="party.isActive" [class.bg-secondary]="!party.isActive">
+                  {{ party.isActive ? 'Active' : 'Inactive' }}
+                </span>
+              </td>
+              @if (canCreateOrEdit() || canToggleActive()) {
+                <td class="text-end">
+                  @if (canCreateOrEdit()) {
+                    <button
+                      type="button"
+                      class="btn btn-outline-primary btn-sm me-2"
+                      (click)="openEdit(party)"
+                    >
+                      Edit
+                    </button>
+                  }
+                  @if (canToggleActive()) {
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [class.btn-outline-danger]="party.isActive"
+                      [class.btn-outline-success]="!party.isActive"
+                      (click)="toggleActive(party)"
+                    >
+                      {{ party.isActive ? 'Deactivate' : 'Activate' }}
+                    </button>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-pagination-bar
+      [page]="page()"
+      [pageSize]="pageSize"
+      [totalCount]="totalCount()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>

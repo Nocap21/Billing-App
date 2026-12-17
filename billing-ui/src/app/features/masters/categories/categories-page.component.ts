@@ -1,0 +1,171 @@
+import { Component, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { catchError, EMPTY, finalize, Subject, switchMap, tap } from 'rxjs';
+import { Category } from '../../../core/models/masters.models';
+import { AuthService } from '../../../core/services/auth.service';
+import { MastersService } from '../../../core/services/masters.service';
+import { extractApiErrorMessage } from '../../../core/utils/api-error.util';
+import { ListFilterBarComponent } from '../../../shared/components/list-filter-bar/list-filter-bar.component';
+import { PaginationBarComponent } from '../../../shared/components/pagination-bar/pagination-bar.component';
+
+@Component({
+  selector: 'app-categories-page',
+  standalone: true,
+  imports: [ReactiveFormsModule, ListFilterBarComponent, PaginationBarComponent],
+  templateUrl: './categories-page.component.html',
+})
+export class CategoriesPageComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly mastersService = inject(MastersService);
+  readonly authService = inject(AuthService);
+
+  readonly items = signal<Category[]>([]);
+  readonly totalCount = signal(0);
+  readonly page = signal(1);
+  readonly pageSize = 10;
+  readonly search = signal('');
+  readonly isActiveFilter = signal<boolean | null>(null);
+
+  readonly isLoading = signal(false);
+  readonly listError = signal<string | null>(null);
+
+  readonly showForm = signal(false);
+  readonly editingId = signal<number | null>(null);
+  readonly isSaving = signal(false);
+  readonly formError = signal<string | null>(null);
+
+  readonly form = this.fb.nonNullable.group({
+    name: ['', [Validators.required, Validators.maxLength(100)]],
+  });
+
+  private readonly loadTrigger$ = new Subject<void>();
+
+  constructor() {
+    this.loadTrigger$
+      .pipe(
+        tap(() => {
+          this.isLoading.set(true);
+          this.listError.set(null);
+        }),
+        switchMap(() =>
+          this.mastersService
+            .getCategories({
+              search: this.search(),
+              page: this.page(),
+              pageSize: this.pageSize,
+              isActive: this.isActiveFilter(),
+            })
+            .pipe(
+              catchError((err) => {
+                this.isLoading.set(false);
+                this.listError.set(extractApiErrorMessage(err, 'Failed to load categories.'));
+                return EMPTY;
+              }),
+            ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.isLoading.set(false);
+        const lastPage = Math.max(1, Math.ceil(res.totalCount / this.pageSize));
+        if (res.items.length === 0 && res.totalCount > 0 && this.page() > lastPage) {
+          this.page.set(lastPage);
+          this.load();
+          return;
+        }
+        this.items.set(res.items);
+        this.totalCount.set(res.totalCount);
+      });
+  }
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loadTrigger$.next();
+  }
+
+  onSearchChange(term: string): void {
+    this.search.set(term);
+    this.page.set(1);
+    this.load();
+  }
+
+  onIsActiveChange(isActive: boolean | null): void {
+    this.isActiveFilter.set(isActive);
+    this.page.set(1);
+    this.load();
+  }
+
+  onPageChange(nextPage: number): void {
+    this.page.set(nextPage);
+    this.load();
+  }
+
+  openCreate(): void {
+    this.editingId.set(null);
+    this.formError.set(null);
+    this.form.reset({ name: '' });
+    this.showForm.set(true);
+  }
+
+  openEdit(category: Category): void {
+    this.editingId.set(category.id);
+    this.formError.set(null);
+    this.form.reset({ name: category.name });
+    this.showForm.set(true);
+  }
+
+  cancelForm(): void {
+    this.showForm.set(false);
+    this.editingId.set(null);
+    this.formError.set(null);
+  }
+
+  onSubmit(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    this.isSaving.set(true);
+    this.formError.set(null);
+
+    const payload = this.form.getRawValue();
+    const id = this.editingId();
+    const request$ = id
+      ? this.mastersService.updateCategory(id, payload)
+      : this.mastersService.createCategory(payload);
+
+    request$.pipe(finalize(() => this.isSaving.set(false))).subscribe({
+      next: () => {
+        this.showForm.set(false);
+        this.editingId.set(null);
+        this.load();
+      },
+      error: (err) => {
+        this.formError.set(extractApiErrorMessage(err, 'Failed to save category.'));
+      },
+    });
+  }
+
+  toggleActive(category: Category): void {
+    if (category.isActive && !window.confirm(`Deactivate category "${category.name}"?`)) {
+      return;
+    }
+
+    this.listError.set(null);
+    const request$ = category.isActive
+      ? this.mastersService.deactivateCategory(category.id)
+      : this.mastersService.activateCategory(category.id);
+
+    request$.subscribe({
+      next: () => this.load(),
+      error: (err) => {
+        this.listError.set(extractApiErrorMessage(err, 'Failed to update category status.'));
+      },
+    });
+  }
+}
