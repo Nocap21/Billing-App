@@ -8,7 +8,8 @@ public class ItemConfiguration : IEntityTypeConfiguration<Item>
 {
     public void Configure(EntityTypeBuilder<Item> builder)
     {
-        builder.ToTable("Items");
+        builder.ToTable("Items", t =>
+            t.HasCheckConstraint("CK_Items_CurrentStock_NonNegative", "[CurrentStock] >= 0"));
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Code)

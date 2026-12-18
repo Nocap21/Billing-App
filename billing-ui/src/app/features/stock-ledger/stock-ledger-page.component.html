@@ -1,0 +1,124 @@
+<div class="container py-4">
+  <div class="mb-3">
+    <h2 class="mb-0">Stock Ledger</h2>
+    <p class="text-muted small mb-0">Audit trail of stock movements across purchases</p>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <form class="row g-2 align-items-end" (ngSubmit)="applyFilters()">
+        <div class="col-md-4">
+          <label class="form-label small mb-1" for="ledger-item">Item</label>
+          <select
+            id="ledger-item"
+            class="form-select form-select-sm"
+            [ngModel]="selectedItemId()"
+            (ngModelChange)="selectedItemId.set($event)"
+            name="itemId"
+          >
+            <option [ngValue]="null">All Items</option>
+            @for (item of items(); track item.id) {
+              <option [ngValue]="item.id">
+                {{ item.code }} - {{ item.name }} (Stock: {{ item.currentStock }})
+              </option>
+            }
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="ledger-from">From Date</label>
+          <input
+            id="ledger-from"
+            type="date"
+            class="form-control form-control-sm"
+            [ngModel]="fromDate()"
+            (ngModelChange)="fromDate.set($event)"
+            name="fromDate"
+          />
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="ledger-to">To Date</label>
+          <input
+            id="ledger-to"
+            type="date"
+            class="form-control form-control-sm"
+            [ngModel]="toDate()"
+            (ngModelChange)="toDate.set($event)"
+            name="toDate"
+          />
+        </div>
+        <div class="col-md-4 d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">
+            Reset
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  @if (listError()) {
+    <div class="alert alert-danger" role="alert">{{ listError() }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-muted py-4 text-center">Loading stock ledger...</div>
+  } @else if (entries().length === 0) {
+    <div class="alert alert-info">No stock ledger entries found.</div>
+  } @else {
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Date (IST)</th>
+            <th>Item</th>
+            <th>Movement</th>
+            <th class="text-end">Qty Change</th>
+            <th class="text-end">Balance After</th>
+            <th>Reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of entries(); track entry.id) {
+            <tr>
+              <td>{{ entry.createdAtUtc | date: 'dd MMM yyyy, HH:mm' : 'Asia/Kolkata' }}</td>
+              <td>{{ entry.itemCode }} - {{ entry.itemName }}</td>
+              <td>
+                <span
+                  class="badge"
+                  [class.bg-success]="entry.movementType === 'PurchaseIn'"
+                  [class.bg-danger]="entry.movementType !== 'PurchaseIn'"
+                >
+                  {{ entry.movementType }}
+                </span>
+              </td>
+              <td
+                class="text-end fw-semibold"
+                [class.text-success]="entry.quantityChange > 0"
+                [class.text-danger]="entry.quantityChange < 0"
+              >
+                {{ entry.quantityChange > 0 ? '+' + entry.quantityChange : entry.quantityChange }}
+              </td>
+              <td class="text-end">{{ entry.balanceAfter }}</td>
+              <td>
+                @if (entry.referenceType === 'Purchase') {
+                  <a [routerLink]="['/purchases', entry.referenceId]">
+                    Purchase #{{ entry.referenceId }}
+                  </a>
+                } @else {
+                  {{ entry.referenceType }} #{{ entry.referenceId }}
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <app-pagination-bar
+      [page]="page()"
+      [pageSize]="pageSize"
+      [totalCount]="totalCount()"
+      (pageChange)="onPageChange($event)"
+    />
+  }
+</div>

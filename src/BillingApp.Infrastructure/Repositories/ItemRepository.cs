@@ -64,6 +64,16 @@ public class ItemRepository : IItemRepository
             .Include(x => x.TaxRate)
             .FirstOrDefaultAsync(x => x.Id == id);
 
+    public async Task<IReadOnlyList<Item>> GetByIdsForUpdateAsync(IEnumerable<int> ids)
+    {
+        var idList = ids.Distinct().ToList();
+        return await _dbContext.Items
+            .Include(x => x.Category)
+            .Include(x => x.TaxRate)
+            .Where(x => idList.Contains(x.Id))
+            .ToListAsync();
+    }
+
     public Task<bool> ExistsByCodeAsync(string code, int? excludeId = null)
     {
         var normalized = code.Trim().ToLower();
@@ -86,5 +96,10 @@ public class ItemRepository : IItemRepository
             _dbContext,
             $"Item code '{item.Code}' already exists.",
             "The item was modified by another user. Please refresh and try again.");
+    }
+
+    public void SetOriginalRowVersion(Item item, byte[] expectedRowVersion)
+    {
+        _dbContext.Entry(item).Property(x => x.RowVersion).OriginalValue = expectedRowVersion;
     }
 }
