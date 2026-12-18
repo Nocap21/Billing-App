@@ -56,6 +56,38 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'purchases',
+    loadComponent: () =>
+      import('./features/purchases/purchase-list/purchase-list-page.component').then(
+        (m) => m.PurchaseListPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'purchases/new',
+    loadComponent: () =>
+      import('./features/purchases/purchase-form/purchase-form-page.component').then(
+        (m) => m.PurchaseFormPageComponent,
+      ),
+    canActivate: [authGuard, roleGuard('Admin')],
+  },
+  {
+    path: 'purchases/:id',
+    loadComponent: () =>
+      import('./features/purchases/purchase-form/purchase-form-page.component').then(
+        (m) => m.PurchaseFormPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'stock-ledger',
+    loadComponent: () =>
+      import('./features/stock-ledger/stock-ledger-page.component').then(
+        (m) => m.StockLedgerPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
     path: 'admin',
     component: AdminComponent,
     canActivate: [authGuard, roleGuard('Admin')],

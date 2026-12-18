@@ -19,7 +19,8 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
     public const string StaffEmail = "staff@billing.test";
     public const string StaffPassword = "Staff@TestPassword123!";
 
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly string _connectionString = $"Data Source=BillingAppTest_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private SqliteConnection? _connection;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -45,7 +46,7 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
             services.RemoveAll<IDbContextOptionsConfiguration<BillingDbContext>>();
 
             services.AddDbContext<BillingDbContext>(options =>
-                options.UseSqlite(_connection)
+                options.UseSqlite(_connectionString)
                     .AddInterceptors(new SqliteRowVersionInterceptor())
                     .ReplaceService<IModelCustomizer, SqliteRowVersionModelCustomizer>());
         });
@@ -53,12 +54,16 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
 
     public async Task InitializeAsync()
     {
+        _connection = new SqliteConnection(_connectionString);
         await _connection.OpenAsync();
     }
 
     public new async Task DisposeAsync()
     {
-        await _connection.DisposeAsync();
+        if (_connection is not null)
+        {
+            await _connection.DisposeAsync();
+        }
         await base.DisposeAsync();
     }
 
@@ -74,6 +79,16 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
             base.Customize(modelBuilder, context);
 
             modelBuilder.Entity<Item>()
+                .Property(x => x.RowVersion)
+                .ValueGeneratedNever()
+                .IsConcurrencyToken();
+
+            modelBuilder.Entity<Purchase>()
+                .Property(x => x.RowVersion)
+                .ValueGeneratedNever()
+                .IsConcurrencyToken();
+
+            modelBuilder.Entity<DocumentCounter>()
                 .Property(x => x.RowVersion)
                 .ValueGeneratedNever()
                 .IsConcurrencyToken();
@@ -107,6 +122,30 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
             }
 
             foreach (var entry in context.ChangeTracker.Entries<Item>())
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray()[..8];
+                }
+                else if (entry.State == EntityState.Modified)
+                {
+                    entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
+                }
+            }
+
+            foreach (var entry in context.ChangeTracker.Entries<Purchase>())
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray()[..8];
+                }
+                else if (entry.State == EntityState.Modified)
+                {
+                    entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
+                }
+            }
+
+            foreach (var entry in context.ChangeTracker.Entries<DocumentCounter>())
             {
                 if (entry.State == EntityState.Added)
                 {
