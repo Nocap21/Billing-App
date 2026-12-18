@@ -1,0 +1,687 @@
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 no-print">
+    <div>
+      <div class="d-flex align-items-center gap-2">
+        <h2 class="mb-0">
+          @if (isNew()) {
+            New Sales Invoice
+          } @else if (invoice()?.invoiceNumber) {
+            Invoice {{ invoice()!.invoiceNumber }}
+          } @else {
+            Draft Invoice #{{ invoiceId() }}
+          }
+        </h2>
+        @if (invoice()) {
+          <span [class]="statusBadgeClass(invoice()!.status)">{{ invoice()!.status }}</span>
+          @if (invoice()!.status === 'Finalized') {
+            <span [class]="paymentStatusBadgeClass(invoice()!.paymentStatus)">
+              {{ invoice()!.paymentStatus }}
+            </span>
+          }
+        }
+      </div>
+      <p class="text-muted small mb-0">
+        @if (isEditable()) {
+          Create or edit draft invoice lines. GST and totals are calculated by the server.
+        } @else {
+          Finalized / read-only tax invoice.
+        }
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      @if (invoice() && invoice()!.status !== 'Draft') {
+        <button type="button" class="btn btn-outline-dark btn-sm" (click)="printInvoice()">
+          Print Invoice
+        </button>
+      }
+      <a class="btn btn-outline-secondary btn-sm" routerLink="/invoices">Back to Invoices</a>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="alert alert-danger no-print" role="alert">{{ errorMessage() }}</div>
+  }
+  @if (successMessage()) {
+    <div class="alert alert-success no-print" role="alert">{{ successMessage() }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-muted py-4 text-center">Loading invoice...</div>
+  } @else if (isEditable()) {
+    <form [formGroup]="form" (ngSubmit)="saveDraft()">
+      <div class="card mb-3">
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-5">
+              <label class="form-label" for="customerId">Customer *</label>
+              <select id="customerId" class="form-select" formControlName="customerId">
+                <option [ngValue]="null">Select active customer...</option>
+                @for (c of customers(); track c.id) {
+                  <option [ngValue]="c.id">{{ c.name }} (State: {{ c.stateCode }})</option>
+                }
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="invoiceDate">Invoice Date *</label>
+              <input
+                id="invoiceDate"
+                type="date"
+                class="form-control"
+                formControlName="invoiceDate"
+              />
+              <div class="form-text">Invoice date is set when you finalize.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Supply Type (Preview)</label>
+              <div class="form-control-plaintext">
+                @if (selectedCustomer()) {
+                  <span class="badge bg-info text-dark">
+                    {{ previewIsInterState() ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)' }}
+                  </span>
+                  <span class="text-muted small ms-2">
+                    POS: {{ selectedCustomer()!.stateCode }}
+                  </span>
+                } @else {
+                  <span class="text-muted small">Select a customer</span>
+                }
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="notes">Notes</label>
+              <textarea
+                id="notes"
+                rows="2"
+                class="form-control"
+                formControlName="notes"
+                placeholder="Optional notes"
+              ></textarea>
+            </div>
+          </div>
+          <div class="text-muted small mt-2">
+            Idempotency Key: <code>{{ idempotencyKey() }}</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">Invoice Lines</span>
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="addLine()">
+            + Add Line
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th style="min-width: 240px">Item *</th>
+                <th style="width: 100px">Qty *</th>
+                <th style="width: 130px">Unit Price *</th>
+                <th class="text-end" style="width: 80px">Tax %</th>
+                <th class="text-end" style="width: 110px">SubTotal</th>
+                @if (previewIsInterState()) {
+                  <th class="text-end" style="width: 110px">IGST</th>
+                } @else {
+                  <th class="text-end" style="width: 100px">CGST</th>
+                  <th class="text-end" style="width: 100px">SGST</th>
+                }
+                <th class="text-end" style="width: 120px">Line Total</th>
+                <th style="width: 50px"></th>
+              </tr>
+            </thead>
+            <tbody formArrayName="lines">
+              @for (ctrl of linesArray.controls; track $index) {
+                <tr [formGroupName]="$index">
+                  <td>
+                    <select
+                      class="form-select form-select-sm"
+                      formControlName="itemId"
+                      (change)="onItemSelected($index)"
+                    >
+                      <option [ngValue]="null">Select active item...</option>
+                      @for (item of items(); track item.id) {
+                        <option [ngValue]="item.id">
+                          {{ item.code }} - {{ item.name }} (Stock: {{ item.currentStock }})
+                        </option>
+                      }
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      class="form-control form-control-sm"
+                      formControlName="quantity"
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      class="form-control form-control-sm"
+                      formControlName="unitPrice"
+                    />
+                  </td>
+                  <td class="text-end text-muted">
+                    {{ getLinePreview($index).taxPercent | number: '1.2-2' }}%
+                  </td>
+                  <td class="text-end">{{ getLinePreview($index).subTotal | number: '1.2-2' }}</td>
+                  @if (previewIsInterState()) {
+                    <td class="text-end">{{ getLinePreview($index).igst | number: '1.2-2' }}</td>
+                  } @else {
+                    <td class="text-end">{{ getLinePreview($index).cgst | number: '1.2-2' }}</td>
+                    <td class="text-end">{{ getLinePreview($index).sgst | number: '1.2-2' }}</td>
+                  }
+                  <td class="text-end fw-semibold">
+                    {{ getLinePreview($index).total | number: '1.2-2' }}
+                  </td>
+                  <td class="text-end">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      [disabled]="linesArray.length <= 1"
+                      (click)="removeLine($index)"
+                      title="Remove line"
+                    >
+                      &times;
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="row justify-content-end mb-3">
+        <div class="col-md-4">
+          <div class="card">
+            <div class="card-body">
+              <div class="d-flex justify-content-between mb-1">
+                <span class="text-muted">SubTotal (Preview)</span>
+                <span>{{ getPreviewTotals().subTotal | number: '1.2-2' }}</span>
+              </div>
+              @if (previewIsInterState()) {
+                <div class="d-flex justify-content-between mb-2">
+                  <span class="text-muted">IGST (Preview)</span>
+                  <span>{{ getPreviewTotals().igstTotal | number: '1.2-2' }}</span>
+                </div>
+              } @else {
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted">CGST (Preview)</span>
+                  <span>{{ getPreviewTotals().cgstTotal | number: '1.2-2' }}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                  <span class="text-muted">SGST (Preview)</span>
+                  <span>{{ getPreviewTotals().sgstTotal | number: '1.2-2' }}</span>
+                </div>
+              }
+              <hr class="my-2" />
+              <div class="d-flex justify-content-between fw-bold fs-5">
+                <span>Grand Total</span>
+                <span>{{ getPreviewTotals().grandTotal | number: '1.2-2' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+          @if (invoice()?.status === 'Draft' && authService.isAdmin()) {
+            <button
+              type="button"
+              class="btn btn-outline-danger"
+              [disabled]="isSubmitting()"
+              (click)="openDialog('delete')"
+            >
+              Delete Draft
+            </button>
+          }
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+          @if (invoice()?.status === 'Draft' && form.dirty) {
+            <span class="text-muted small">Save the draft before finalizing.</span>
+          }
+          <button type="submit" class="btn btn-primary" [disabled]="isSubmitting()">
+            Save Draft
+          </button>
+          @if (invoice()?.status === 'Draft') {
+            <button
+              type="button"
+              class="btn btn-success"
+              [disabled]="isSubmitting() || form.dirty"
+              (click)="openDialog('finalize')"
+            >
+              Finalize
+            </button>
+          }
+        </div>
+      </div>
+    </form>
+  } @else if (invoice()) {
+    <!-- Print-friendly Tax Invoice View -->
+    <div class="card mb-3 print-sheet">
+      <div class="card-body">
+        @if (businessProfile()) {
+          <div class="border-bottom pb-3 mb-3 d-flex justify-content-between flex-wrap gap-2">
+            <div>
+              <h4 class="mb-1">{{ businessProfile()!.name }}</h4>
+              @if (businessProfile()!.address) {
+                <div class="small text-muted">{{ businessProfile()!.address }}</div>
+              }
+              <div class="small">
+                State Code: <strong>{{ businessProfile()!.stateCode }}</strong>
+                @if (businessProfile()!.gstin) {
+                  | GSTIN: <strong>{{ businessProfile()!.gstin }}</strong>
+                }
+              </div>
+            </div>
+            <div class="text-md-end">
+              <div class="text-uppercase fw-bold text-secondary small">Tax Invoice</div>
+              <div class="fs-5 fw-bold">{{ invoice()!.invoiceNumber }}</div>
+              <div class="small text-muted">
+                Date (IST): {{ invoice()!.invoiceDate | date: 'dd MMM yyyy' : 'Asia/Kolkata' }}
+              </div>
+            </div>
+          </div>
+        }
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <div class="text-muted small">Billed To</div>
+            <div class="fw-semibold">{{ invoice()!.customerName }}</div>
+            <div class="small text-muted">
+              Place of Supply: {{ invoice()!.placeOfSupplyStateCode }}
+              ({{ invoice()!.isInterState ? 'Inter-State' : 'Intra-State' }})
+            </div>
+          </div>
+          @if (invoice()!.finalizedAtUtc) {
+            <div class="col-md-4">
+              <div class="text-muted small">Finalized At (IST)</div>
+              <div>{{ invoice()!.finalizedAtUtc | date: 'dd MMM yyyy, HH:mm' : 'Asia/Kolkata' }}</div>
+            </div>
+          }
+          @if (invoice()!.cancelledAtUtc) {
+            <div class="col-md-4">
+              <div class="text-muted small">Cancelled At (IST)</div>
+              <div>{{ invoice()!.cancelledAtUtc | date: 'dd MMM yyyy, HH:mm' : 'Asia/Kolkata' }}</div>
+              @if (invoice()!.cancelReason) {
+                <div class="small text-danger">Reason: {{ invoice()!.cancelReason }}</div>
+              }
+            </div>
+          }
+          @if (invoice()!.notes) {
+            <div class="col-12">
+              <div class="text-muted small">Notes</div>
+              <div>{{ invoice()!.notes }}</div>
+            </div>
+          }
+        </div>
+
+        <div class="table-responsive mb-3">
+          <table class="table table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Item</th>
+                <th>HSN</th>
+                <th class="text-end">Qty</th>
+                <th class="text-end">Unit Price</th>
+                <th class="text-end">Tax %</th>
+                <th class="text-end">SubTotal</th>
+                @if (invoice()!.isInterState) {
+                  <th class="text-end">IGST</th>
+                } @else {
+                  <th class="text-end">CGST</th>
+                  <th class="text-end">SGST</th>
+                }
+                <th class="text-end">Line Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of invoice()!.items; track line.id) {
+                <tr>
+                  <td>{{ line.itemCode }} - {{ line.itemName }}</td>
+                  <td>{{ line.hsnCode || '—' }}</td>
+                  <td class="text-end">{{ line.quantity }}</td>
+                  <td class="text-end">{{ line.unitPrice | number: '1.2-2' }}</td>
+                  <td class="text-end">{{ line.taxRatePercent | number: '1.2-2' }}%</td>
+                  <td class="text-end">{{ line.lineSubTotal | number: '1.2-2' }}</td>
+                  @if (invoice()!.isInterState) {
+                    <td class="text-end">{{ line.igst | number: '1.2-2' }}</td>
+                  } @else {
+                    <td class="text-end">{{ line.cgst | number: '1.2-2' }}</td>
+                    <td class="text-end">{{ line.sgst | number: '1.2-2' }}</td>
+                  }
+                  <td class="text-end fw-semibold">{{ line.lineTotal | number: '1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="row justify-content-end">
+          <div class="col-md-4">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted">SubTotal</span>
+              <span>{{ invoice()!.subTotal | number: '1.2-2' }}</span>
+            </div>
+            @if (invoice()!.isInterState) {
+              <div class="d-flex justify-content-between mb-1">
+                <span class="text-muted">IGST</span>
+                <span>{{ invoice()!.igstTotal | number: '1.2-2' }}</span>
+              </div>
+            } @else {
+              <div class="d-flex justify-content-between mb-1">
+                <span class="text-muted">CGST</span>
+                <span>{{ invoice()!.cgstTotal | number: '1.2-2' }}</span>
+              </div>
+              <div class="d-flex justify-content-between mb-1">
+                <span class="text-muted">SGST</span>
+                <span>{{ invoice()!.sgstTotal | number: '1.2-2' }}</span>
+              </div>
+            }
+            <hr class="my-2" />
+            <div class="d-flex justify-content-between fw-bold fs-5">
+              <span>Grand Total</span>
+              <span>{{ invoice()!.grandTotal | number: '1.2-2' }}</span>
+            </div>
+            <div class="d-flex justify-content-between small text-muted mt-1">
+              <span>Paid</span>
+              <span>{{ invoice()!.paidAmount | number: '1.2-2' }}</span>
+            </div>
+            <div class="d-flex justify-content-between small fw-semibold">
+              <span>Balance Due</span>
+              <span>{{ amountDue() | number: '1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (invoice()!.status === 'Finalized' && authService.isAdmin()) {
+      <div class="d-flex justify-content-end mb-4 no-print">
+        <button
+          type="button"
+          class="btn btn-outline-danger"
+          [disabled]="isSubmitting()"
+          (click)="openDialog('cancel')"
+        >
+          Cancel Invoice
+        </button>
+      </div>
+    }
+
+    <!-- Payments Panel -->
+    @if (invoice()!.status !== 'Draft') {
+      <div class="card no-print">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">Payments</span>
+          <span class="small text-muted">
+            Paid {{ invoice()!.paidAmount | number: '1.2-2' }} of
+            {{ invoice()!.grandTotal | number: '1.2-2' }} (Due: {{ amountDue() | number: '1.2-2' }})
+          </span>
+        </div>
+        <div class="card-body">
+          @if (invoice()!.status === 'Finalized' && amountDue() > 0) {
+            <form class="row g-2 align-items-end mb-4 pb-3 border-bottom" (ngSubmit)="submitPayment()">
+              <div class="col-md-2">
+                <label class="form-label small mb-1" for="payAmount">Amount *</label>
+                <input
+                  id="payAmount"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  class="form-control form-control-sm"
+                  [ngModel]="paymentAmount()"
+                  (ngModelChange)="paymentAmount.set($event)"
+                  name="payAmount"
+                />
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small mb-1" for="payMethod">Method *</label>
+                <select
+                  id="payMethod"
+                  class="form-select form-select-sm"
+                  [ngModel]="paymentMethod()"
+                  (ngModelChange)="paymentMethod.set($event)"
+                  name="payMethod"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="Upi">UPI</option>
+                  <option value="Card">Card</option>
+                  <option value="BankTransfer">Bank Transfer</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small mb-1" for="payRef">Reference #</label>
+                <input
+                  id="payRef"
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="Optional ref..."
+                  [ngModel]="paymentReference()"
+                  (ngModelChange)="paymentReference.set($event)"
+                  name="payRef"
+                />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small mb-1" for="payDate">Payment Date *</label>
+                <input
+                  id="payDate"
+                  type="date"
+                  class="form-control form-control-sm"
+                  [ngModel]="paymentDate()"
+                  (ngModelChange)="paymentDate.set($event)"
+                  name="payDate"
+                />
+              </div>
+              <div class="col-md-2">
+                <button
+                  type="submit"
+                  class="btn btn-sm btn-primary w-100"
+                  [disabled]="isSubmitting()"
+                >
+                  Add Payment
+                </button>
+              </div>
+            </form>
+          }
+
+          @if (payments().length === 0) {
+            <div class="text-muted small">No payments recorded yet.</div>
+          } @else {
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Date (IST)</th>
+                    <th>Method</th>
+                    <th>Reference</th>
+                    <th class="text-end">Amount</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th class="text-end">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (p of payments(); track p.id) {
+                    <tr>
+                      <td>{{ p.paymentDate | date: 'dd MMM yyyy' : 'Asia/Kolkata' }}</td>
+                      <td>{{ p.method }}</td>
+                      <td>{{ p.referenceNumber || '—' }}</td>
+                      <td class="text-end fw-semibold">{{ p.amount | number: '1.2-2' }}</td>
+                      <td>
+                        <span
+                          class="badge"
+                          [class.bg-success]="p.status === 'Received'"
+                          [class.bg-secondary]="p.status === 'Reversed'"
+                        >
+                          {{ p.status }}
+                        </span>
+                      </td>
+                      <td class="small text-muted">
+                        @if (p.reverseReason) {
+                          Reversed: {{ p.reverseReason }}
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="text-end">
+                        @if (authService.isAdmin() && p.status === 'Received') {
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            [disabled]="isSubmitting()"
+                            (click)="openDialog('reversePayment', p)"
+                          >
+                            Reverse
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  }
+</div>
+
+<!-- Confirmation Modals -->
+@if (activeDialog() === 'finalize') {
+  <div class="modal d-block bg-dark bg-opacity-50 no-print" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Finalize Invoice</h5>
+          <button type="button" class="btn-close" (click)="closeDialog()"></button>
+        </div>
+        <div class="modal-body">
+          Finalizing will assign an invoice number, deduct stock, and lock this invoice from edits.
+          Continue?
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeDialog()">Cancel</button>
+          <button
+            type="button"
+            class="btn btn-success"
+            [disabled]="isSubmitting()"
+            (click)="confirmFinalize()"
+          >
+            Confirm Finalize
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (activeDialog() === 'delete') {
+  <div class="modal d-block bg-dark bg-opacity-50 no-print" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Delete Draft</h5>
+          <button type="button" class="btn-close" (click)="closeDialog()"></button>
+        </div>
+        <div class="modal-body">Are you sure you want to delete this draft invoice?</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeDialog()">Cancel</button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="isSubmitting()"
+            (click)="confirmDeleteDraft()"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (activeDialog() === 'cancel') {
+  <div class="modal d-block bg-dark bg-opacity-50 no-print" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Cancel Invoice</h5>
+          <button type="button" class="btn-close" (click)="closeDialog()"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">
+            Cancelling will restore item stock. Invoices with received payments cannot be cancelled
+            until all payments are reversed.
+          </p>
+          <label class="form-label" for="cancelReason">Reason *</label>
+          <textarea
+            id="cancelReason"
+            rows="2"
+            class="form-control"
+            [ngModel]="cancelReason()"
+            (ngModelChange)="cancelReason.set($event)"
+            placeholder="Enter cancellation reason..."
+          ></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeDialog()">Close</button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="isSubmitting() || !cancelReason().trim()"
+            (click)="confirmCancel()"
+          >
+            Confirm Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (activeDialog() === 'reversePayment' && reverseTargetPayment()) {
+  <div class="modal d-block bg-dark bg-opacity-50 no-print" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Reverse Payment</h5>
+          <button type="button" class="btn-close" (click)="closeDialog()"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">
+            Reversing payment of
+            <strong>{{ reverseTargetPayment()!.amount | number: '1.2-2' }}</strong>
+            ({{ reverseTargetPayment()!.method }}).
+          </p>
+          <label class="form-label" for="reverseReason">Reason *</label>
+          <textarea
+            id="reverseReason"
+            rows="2"
+            class="form-control"
+            [ngModel]="reverseReason()"
+            (ngModelChange)="reverseReason.set($event)"
+            placeholder="Enter reversal reason..."
+          ></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeDialog()">Close</button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="isSubmitting() || !reverseReason().trim()"
+            (click)="confirmReversePayment()"
+          >
+            Confirm Reverse
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

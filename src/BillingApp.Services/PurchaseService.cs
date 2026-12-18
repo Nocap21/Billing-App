@@ -57,12 +57,7 @@ public class PurchaseService : IPurchaseService
             parsedStatus = statusValue;
         }
 
-        DateTime? utcFrom = fromDate.HasValue
-            ? DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc)
-            : null;
-        DateTime? utcTo = toDate.HasValue
-            ? DateTime.SpecifyKind(toDate.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc)
-            : null;
+        var (utcFrom, utcTo) = DocumentHelpers.BuildDateRangeUtc(fromDate, toDate);
 
         var (items, totalCount) = await _purchaseRepository.GetPagedAsync(
             search,
@@ -104,13 +99,13 @@ public class PurchaseService : IPurchaseService
         {
             PurchaseNumber = null,
             SupplierId = request.SupplierId,
-            PurchaseDate = NormalizeUtc(request.PurchaseDate),
-            SupplierInvoiceNumber = TrimOrNull(request.SupplierInvoiceNumber),
+            PurchaseDate = DocumentHelpers.NormalizeUtc(request.PurchaseDate),
+            SupplierInvoiceNumber = DocumentHelpers.TrimOrNull(request.SupplierInvoiceNumber),
             Status = PurchaseStatus.Draft,
             SubTotal = subTotal,
             TaxTotal = taxTotal,
             GrandTotal = grandTotal,
-            Notes = TrimOrNull(request.Notes),
+            Notes = DocumentHelpers.TrimOrNull(request.Notes),
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
             Items = lines
@@ -130,7 +125,7 @@ public class PurchaseService : IPurchaseService
 
     public async Task<ServiceResult<PurchaseDto>> UpdateAsync(int id, UpdatePurchaseDto request)
     {
-        if (!TryDecodeRowVersion(request.RowVersion, out var expectedRowVersion))
+        if (!DocumentHelpers.TryDecodeRowVersion(request.RowVersion, out var expectedRowVersion))
         {
             return ServiceResult<PurchaseDto>.BadRequest("A valid RowVersion is required.");
         }
@@ -155,9 +150,9 @@ public class PurchaseService : IPurchaseService
         var (lines, subTotal, taxTotal, grandTotal) = validation.Result;
 
         purchase.SupplierId = request.SupplierId;
-        purchase.PurchaseDate = NormalizeUtc(request.PurchaseDate);
-        purchase.SupplierInvoiceNumber = TrimOrNull(request.SupplierInvoiceNumber);
-        purchase.Notes = TrimOrNull(request.Notes);
+        purchase.PurchaseDate = DocumentHelpers.NormalizeUtc(request.PurchaseDate);
+        purchase.SupplierInvoiceNumber = DocumentHelpers.TrimOrNull(request.SupplierInvoiceNumber);
+        purchase.Notes = DocumentHelpers.TrimOrNull(request.Notes);
         purchase.SubTotal = subTotal;
         purchase.TaxTotal = taxTotal;
         purchase.GrandTotal = grandTotal;
@@ -209,35 +204,17 @@ public class PurchaseService : IPurchaseService
         }
     }
 
-    public async Task<ServiceResult<PurchaseDto>> PostAsync(int id, RowVersionRequestDto request, string userId)
+    public Task<ServiceResult<PurchaseDto>> PostAsync(int id, RowVersionRequestDto request, string userId)
     {
-        if (!TryDecodeRowVersion(request.RowVersion, out var expectedRowVersion))
+        if (!DocumentHelpers.TryDecodeRowVersion(request.RowVersion, out var expectedRowVersion))
         {
-            return ServiceResult<PurchaseDto>.BadRequest("A valid RowVersion is required.");
+            return Task.FromResult(ServiceResult<PurchaseDto>.BadRequest("A valid RowVersion is required."));
         }
 
-        const int maxAttempts = 3;
-        string lastConflictMessage = "The purchase could not be posted due to a concurrency conflict. Please refresh and try again.";
-
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            try
-            {
-                return await TryPostOnceAsync(id, expectedRowVersion, userId);
-            }
-            catch (ConcurrencyConflictException ex)
-            {
-                lastConflictMessage = ex.Message;
-                _unitOfWork.ClearChangeTracker();
-            }
-            catch (DuplicateRecordException ex)
-            {
-                lastConflictMessage = ex.Message;
-                _unitOfWork.ClearChangeTracker();
-            }
-        }
-
-        return ServiceResult<PurchaseDto>.Conflict(lastConflictMessage);
+        return DocumentHelpers.ExecuteWithRetryAsync(
+            _unitOfWork,
+            () => TryPostOnceAsync(id, expectedRowVersion, userId),
+            "The purchase could not be posted due to a concurrency conflict. Please refresh and try again.");
     }
 
     private async Task<ServiceResult<PurchaseDto>> TryPostOnceAsync(
@@ -282,7 +259,7 @@ public class PurchaseService : IPurchaseService
         }
 
         var now = DateTime.UtcNow;
-        var financialYear = GetIndiaFinancialYear(purchase.PurchaseDate);
+        var financialYear = DocumentHelpers.GetIndiaFinancialYear(purchase.PurchaseDate);
         var sequenceNumber = await _documentCounterRepository.GetNextNumberAsync(PurchaseCounterName, financialYear);
         var purchaseNumber = $"PUR-{financialYear}-{sequenceNumber:D4}";
 
@@ -341,7 +318,7 @@ public class PurchaseService : IPurchaseService
 
     public async Task<ServiceResult<PurchaseDto>> CancelAsync(int id, CancelPurchaseDto request, string userId)
     {
-        if (!TryDecodeRowVersion(request.RowVersion, out var expectedRowVersion))
+        if (!DocumentHelpers.TryDecodeRowVersion(request.RowVersion, out var expectedRowVersion))
         {
             return ServiceResult<PurchaseDto>.BadRequest("A valid RowVersion is required.");
         }
@@ -494,11 +471,11 @@ public class PurchaseService : IPurchaseService
                 return (default, $"Tax rate is missing for item '{item.Code} - {item.Name}'.");
             }
 
-            var unitPrice = RoundMoney(line.UnitPrice);
+            var unitPrice = DocumentHelpers.RoundMoney(line.UnitPrice);
             var taxRatePercent = item.TaxRate.RatePercent;
-            var lineSubTotal = RoundMoney(line.Quantity * unitPrice);
-            var lineTax = RoundMoney(lineSubTotal * (taxRatePercent / 100m));
-            var lineTotal = RoundMoney(lineSubTotal + lineTax);
+            var lineSubTotal = DocumentHelpers.RoundMoney(line.Quantity * unitPrice);
+            var lineTax = DocumentHelpers.RoundMoney(lineSubTotal * (taxRatePercent / 100m));
+            var lineTotal = DocumentHelpers.RoundMoney(lineSubTotal + lineTax);
 
             builtLines.Add(new PurchaseItem
             {
@@ -512,76 +489,11 @@ public class PurchaseService : IPurchaseService
             });
         }
 
-        var subTotal = RoundMoney(builtLines.Sum(x => x.LineSubTotal));
-        var taxTotal = RoundMoney(builtLines.Sum(x => x.LineTax));
-        var grandTotal = RoundMoney(subTotal + taxTotal);
+        var subTotal = DocumentHelpers.RoundMoney(builtLines.Sum(x => x.LineSubTotal));
+        var taxTotal = DocumentHelpers.RoundMoney(builtLines.Sum(x => x.LineTax));
+        var grandTotal = DocumentHelpers.RoundMoney(subTotal + taxTotal);
 
         return ((builtLines, subTotal, taxTotal, grandTotal), null);
-    }
-
-    private static decimal RoundMoney(decimal value)
-        => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-
-    private static DateTime NormalizeUtc(DateTime dateTime)
-    {
-        return dateTime.Kind switch
-        {
-            DateTimeKind.Utc => dateTime,
-            DateTimeKind.Local => dateTime.ToUniversalTime(),
-            _ => DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)
-        };
-    }
-
-    private static string GetIndiaFinancialYear(DateTime utcDate)
-    {
-        var istZone = GetIndiaTimeZone();
-        var normalizedUtc = DateTime.SpecifyKind(utcDate, DateTimeKind.Utc);
-        var istDate = TimeZoneInfo.ConvertTimeFromUtc(normalizedUtc, istZone);
-        var startYear = istDate.Month >= 4 ? istDate.Year : istDate.Year - 1;
-        var endYearShort = (startYear + 1) % 100;
-        return $"{startYear}-{endYearShort:D2}";
-    }
-
-    private static TimeZoneInfo GetIndiaTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromHours(5.5), "India Standard Time", "IST");
-            }
-        }
-    }
-
-    private static string? TrimOrNull(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static bool TryDecodeRowVersion(string? encoded, out byte[] rowVersion)
-    {
-        if (string.IsNullOrWhiteSpace(encoded))
-        {
-            rowVersion = [];
-            return false;
-        }
-
-        try
-        {
-            rowVersion = Convert.FromBase64String(encoded);
-            return rowVersion.Length > 0;
-        }
-        catch (FormatException)
-        {
-            rowVersion = [];
-            return false;
-        }
     }
 
     private static PurchaseDto MapToDto(Purchase purchase) => new()

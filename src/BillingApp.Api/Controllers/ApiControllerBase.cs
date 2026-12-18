@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BillingApp.Core.Common;
 using Microsoft.AspNetCore.Mvc;
 
@@ -5,6 +6,10 @@ namespace BillingApp.Api.Controllers;
 
 public abstract class ApiControllerBase : ControllerBase
 {
+    protected string? GetCurrentUserId()
+        => User.FindFirstValue("sub")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+
     protected IActionResult FromServiceResult<T>(
         ServiceResult<T> result,
         string? createdActionName = null,

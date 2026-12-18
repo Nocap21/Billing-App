@@ -80,6 +80,30 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'invoices',
+    loadComponent: () =>
+      import('./features/invoices/invoice-list/invoice-list-page.component').then(
+        (m) => m.InvoiceListPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'invoices/new',
+    loadComponent: () =>
+      import('./features/invoices/invoice-form/invoice-form-page.component').then(
+        (m) => m.InvoiceFormPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'invoices/:id',
+    loadComponent: () =>
+      import('./features/invoices/invoice-form/invoice-form-page.component').then(
+        (m) => m.InvoiceFormPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
     path: 'stock-ledger',
     loadComponent: () =>
       import('./features/stock-ledger/stock-ledger-page.component').then(

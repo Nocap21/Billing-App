@@ -92,6 +92,23 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
                 .Property(x => x.RowVersion)
                 .ValueGeneratedNever()
                 .IsConcurrencyToken();
+
+            modelBuilder.Entity<Invoice>()
+                .Property(x => x.RowVersion)
+                .ValueGeneratedNever()
+                .IsConcurrencyToken();
+
+            modelBuilder.Entity<Payment>()
+                .Property(x => x.RowVersion)
+                .ValueGeneratedNever()
+                .IsConcurrencyToken();
+
+            // SQLite stores decimal as TEXT, so numeric CHECK comparison must cast to REAL
+            modelBuilder.Entity<Invoice>()
+                .ToTable("Invoices", t =>
+                    t.HasCheckConstraint(
+                        "CK_Invoices_PaidAmount_Range",
+                        "CAST([PaidAmount] AS REAL) >= 0 AND CAST([PaidAmount] AS REAL) <= CAST([GrandTotal] AS REAL)"));
         }
     }
 
@@ -121,39 +138,29 @@ public class BillingAppWebFactory : WebApplicationFactory<Program>, IAsyncLifeti
                 return;
             }
 
-            foreach (var entry in context.ChangeTracker.Entries<Item>())
-            {
-                if (entry.State == EntityState.Added)
-                {
-                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray()[..8];
-                }
-                else if (entry.State == EntityState.Modified)
-                {
-                    entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
-                }
-            }
+            UpdateEntityRowVersions<Item>(context, e => e.RowVersion, (e, v) => e.RowVersion = v, x => x.RowVersion);
+            UpdateEntityRowVersions<Purchase>(context, e => e.RowVersion, (e, v) => e.RowVersion = v, x => x.RowVersion);
+            UpdateEntityRowVersions<DocumentCounter>(context, e => e.RowVersion, (e, v) => e.RowVersion = v, x => x.RowVersion);
+            UpdateEntityRowVersions<Invoice>(context, e => e.RowVersion, (e, v) => e.RowVersion = v, x => x.RowVersion);
+            UpdateEntityRowVersions<Payment>(context, e => e.RowVersion, (e, v) => e.RowVersion = v, x => x.RowVersion);
+        }
 
-            foreach (var entry in context.ChangeTracker.Entries<Purchase>())
+        private static void UpdateEntityRowVersions<TEntity>(
+            DbContext context,
+            Func<TEntity, byte[]> getter,
+            Action<TEntity, byte[]> setter,
+            System.Linq.Expressions.Expression<Func<TEntity, byte[]>> propExpr)
+            where TEntity : class
+        {
+            foreach (var entry in context.ChangeTracker.Entries<TEntity>())
             {
                 if (entry.State == EntityState.Added)
                 {
-                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray()[..8];
+                    setter(entry.Entity, Guid.NewGuid().ToByteArray()[..8]);
                 }
                 else if (entry.State == EntityState.Modified)
                 {
-                    entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
-                }
-            }
-
-            foreach (var entry in context.ChangeTracker.Entries<DocumentCounter>())
-            {
-                if (entry.State == EntityState.Added)
-                {
-                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray()[..8];
-                }
-                else if (entry.State == EntityState.Modified)
-                {
-                    entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
+                    entry.Property(propExpr).CurrentValue = Guid.NewGuid().ToByteArray()[..8];
                 }
             }
         }
