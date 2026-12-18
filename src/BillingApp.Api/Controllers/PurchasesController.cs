@@ -104,8 +104,4 @@ public class PurchasesController : ApiControllerBase
 
         return FromServiceResult(await _purchaseService.CancelAsync(id, request, userId));
     }
-
-    private string? GetCurrentUserId()
-        => User.FindFirstValue("sub")
-            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
 }

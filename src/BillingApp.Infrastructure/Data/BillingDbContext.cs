@@ -18,6 +18,9 @@ public class BillingDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<BusinessProfile> BusinessProfiles => Set<BusinessProfile>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
+    public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<StockLedger> StockLedgers => Set<StockLedger>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<DocumentCounter> DocumentCounters => Set<DocumentCounter>();
