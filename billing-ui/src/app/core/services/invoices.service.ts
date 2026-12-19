@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PagedResult } from '../models/masters.models';
@@ -46,6 +46,13 @@ export class InvoicesService {
 
   getInvoice(id: number): Observable<Invoice> {
     return this.http.get<Invoice>(`/api/invoices/${id}`);
+  }
+
+  downloadPdf(id: number): Observable<HttpResponse<Blob>> {
+    return this.http.get(`/api/invoices/${id}/pdf`, {
+      observe: 'response',
+      responseType: 'blob',
+    });
   }
 
   createInvoice(request: CreateInvoiceRequest): Observable<Invoice> {

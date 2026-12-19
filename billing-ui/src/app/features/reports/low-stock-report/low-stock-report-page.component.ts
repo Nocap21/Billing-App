@@ -5,6 +5,10 @@ import { PagedResult } from '../../../core/models/masters.models';
 import { LowStockReportRow } from '../../../core/models/reports.models';
 import { ReportsService } from '../../../core/services/reports.service';
 import { extractApiErrorMessage } from '../../../core/utils/api-error.util';
+import {
+  extractBlobApiErrorMessage,
+  saveBlobResponse,
+} from '../../../core/utils/file-download.util';
 import { PaginationBarComponent } from '../../../shared/components/pagination-bar/pagination-bar.component';
 
 @Component({
@@ -20,6 +24,7 @@ export class LowStockReportPageComponent implements OnInit {
   readonly page = signal(1);
   readonly pageSize = 15;
   readonly isLoading = signal(false);
+  readonly isExporting = signal(false);
   readonly error = signal<string | null>(null);
 
   private readonly reload$ = new Subject<void>();
@@ -58,5 +63,24 @@ export class LowStockReportPageComponent implements OnInit {
   onPageChange(newPage: number): void {
     this.page.set(newPage);
     this.reload$.next();
+  }
+
+  exportExcel(): void {
+    this.isExporting.set(true);
+    this.error.set(null);
+
+    this.reportsService
+      .exportLowStockReport()
+      .pipe(finalize(() => this.isExporting.set(false)))
+      .subscribe({
+        next: (response) => saveBlobResponse(response, 'low-stock-report.xlsx'),
+        error: (err: unknown) => {
+          void extractBlobApiErrorMessage(err, 'Failed to export low-stock report.').then(
+            (msg) => {
+              this.error.set(msg);
+            },
+          );
+        },
+      });
   }
 }

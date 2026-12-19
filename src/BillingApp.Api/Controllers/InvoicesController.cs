@@ -15,11 +15,16 @@ public class InvoicesController : ApiControllerBase
 {
     private readonly IInvoiceService _invoiceService;
     private readonly IPaymentService _paymentService;
+    private readonly IInvoicePdfService _invoicePdfService;
 
-    public InvoicesController(IInvoiceService invoiceService, IPaymentService paymentService)
+    public InvoicesController(
+        IInvoiceService invoiceService,
+        IPaymentService paymentService,
+        IInvoicePdfService invoicePdfService)
     {
         _invoiceService = invoiceService;
         _paymentService = paymentService;
+        _invoicePdfService = invoicePdfService;
     }
 
     [HttpGet]
@@ -35,6 +40,24 @@ public class InvoicesController : ApiControllerBase
     public async Task<IActionResult> GetById(int id)
     {
         return FromServiceResult(await _invoiceService.GetByIdAsync(id));
+    }
+
+    [HttpGet("{id:int}/pdf")]
+    [Produces("application/pdf")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DownloadPdf(int id)
+    {
+        var result = await _invoicePdfService.GenerateInvoicePdfAsync(id);
+        if (!result.IsSuccess)
+        {
+            return FromServiceResult(result);
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        var file = result.Data!;
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     [HttpPost]

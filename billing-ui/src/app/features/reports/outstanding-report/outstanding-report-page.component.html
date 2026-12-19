@@ -36,6 +36,14 @@
         <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">
           Reset
         </button>
+        <button
+          type="button"
+          class="btn btn-outline-success btn-sm"
+          [disabled]="isExporting()"
+          (click)="exportExcel()"
+        >
+          {{ isExporting() ? 'Exporting...' : 'Export to Excel' }}
+        </button>
       </div>
     </div>
   </form>

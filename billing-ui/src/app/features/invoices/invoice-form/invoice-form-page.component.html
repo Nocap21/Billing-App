@@ -29,7 +29,15 @@
       </p>
     </div>
     <div class="d-flex gap-2">
-      @if (invoice() && invoice()!.status !== 'Draft') {
+      @if (invoice() && (invoice()!.status === 'Finalized' || invoice()!.status === 'Cancelled')) {
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          [disabled]="isDownloadingPdf()"
+          (click)="downloadPdf()"
+        >
+          {{ isDownloadingPdf() ? 'Downloading...' : 'Download PDF' }}
+        </button>
         <button type="button" class="btn btn-outline-dark btn-sm" (click)="printInvoice()">
           Print Invoice
         </button>

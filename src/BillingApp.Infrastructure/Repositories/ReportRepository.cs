@@ -572,6 +572,234 @@ public class ReportRepository : IReportRepository
         };
     }
 
+    public Task<int> CountSalesReportRowsAsync(DateTime utcStart, DateTime utcEndExclusive, int? customerId)
+        => BuildSalesFinalizedQuery(utcStart, utcEndExclusive, customerId).CountAsync();
+
+    public async Task<SalesReportExportData> GetSalesReportExportAsync(
+        DateTime utcStart,
+        DateTime utcEndExclusive,
+        int? customerId)
+    {
+        var finalizedQuery = BuildSalesFinalizedQuery(utcStart, utcEndExclusive, customerId);
+
+        var summary = await finalizedQuery
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                SubTotal = g.Sum(x => x.SubTotal),
+                CgstTotal = g.Sum(x => x.CgstTotal),
+                SgstTotal = g.Sum(x => x.SgstTotal),
+                IgstTotal = g.Sum(x => x.IgstTotal),
+                GrandTotal = g.Sum(x => x.GrandTotal)
+            })
+            .FirstOrDefaultAsync();
+
+        var rows = await finalizedQuery
+            .OrderByDescending(x => x.InvoiceDate)
+            .ThenByDescending(x => x.Id)
+            .Select(x => new SalesReportRowDto
+            {
+                Id = x.Id,
+                InvoiceNumber = x.InvoiceNumber ?? string.Empty,
+                InvoiceDate = x.InvoiceDate,
+                CustomerId = x.CustomerId,
+                CustomerName = x.Customer != null ? x.Customer.Name : string.Empty,
+                SubTotal = x.SubTotal,
+                CgstTotal = x.CgstTotal,
+                SgstTotal = x.SgstTotal,
+                IgstTotal = x.IgstTotal,
+                GrandTotal = x.GrandTotal,
+                PaymentStatus = x.PaymentStatus.ToString()
+            })
+            .ToListAsync();
+
+        return new SalesReportExportData
+        {
+            Summary = new SalesSummaryDto
+            {
+                InvoiceCount = summary?.Count ?? 0,
+                SubTotal = RoundMoney(summary?.SubTotal ?? 0m),
+                CgstTotal = RoundMoney(summary?.CgstTotal ?? 0m),
+                SgstTotal = RoundMoney(summary?.SgstTotal ?? 0m),
+                IgstTotal = RoundMoney(summary?.IgstTotal ?? 0m),
+                GrandTotal = RoundMoney(summary?.GrandTotal ?? 0m)
+            },
+            Rows = rows
+        };
+    }
+
+    public Task<int> CountStockReportRowsAsync(int? categoryId, string? search, bool? isActive)
+        => BuildStockQuery(categoryId, search, isActive).CountAsync();
+
+    public async Task<StockReportExportData> GetStockReportExportAsync(
+        int? categoryId,
+        string? search,
+        bool? isActive)
+    {
+        var query = BuildStockQuery(categoryId, search, isActive);
+
+        var summary = await query
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalUnits = g.Sum(x => (long)x.CurrentStock),
+                TotalStockValue = g.Sum(x => x.CurrentStock * x.PurchasePrice)
+            })
+            .FirstOrDefaultAsync();
+
+        var rows = await query
+            .OrderBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Select(x => new StockReportRowDto
+            {
+                Id = x.Id,
+                Code = x.Code,
+                Name = x.Name,
+                CategoryId = x.CategoryId,
+                CategoryName = x.Category != null ? x.Category.Name : string.Empty,
+                CurrentStock = x.CurrentStock,
+                PurchasePrice = x.PurchasePrice,
+                StockValue = x.CurrentStock * x.PurchasePrice,
+                IsActive = x.IsActive
+            })
+            .ToListAsync();
+
+        return new StockReportExportData
+        {
+            TotalUnits = summary?.TotalUnits ?? 0L,
+            TotalStockValue = RoundMoney(summary?.TotalStockValue ?? 0m),
+            Rows = rows
+        };
+    }
+
+    public Task<int> CountLowStockReportRowsAsync()
+        => BuildLowStockQuery().CountAsync();
+
+    public async Task<IReadOnlyList<LowStockReportRowDto>> GetLowStockReportExportAsync()
+        => await BuildLowStockQuery()
+            .OrderByDescending(x => x.ReorderLevel - x.CurrentStock)
+            .ThenBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Select(x => new LowStockReportRowDto
+            {
+                Id = x.Id,
+                Code = x.Code,
+                Name = x.Name,
+                CategoryName = x.Category != null ? x.Category.Name : string.Empty,
+                CurrentStock = x.CurrentStock,
+                ReorderLevel = x.ReorderLevel,
+                Shortfall = x.ReorderLevel - x.CurrentStock
+            })
+            .ToListAsync();
+
+    public Task<int> CountOutstandingReportRowsAsync(DateTime utcEndExclusive, int? customerId)
+        => BuildOutstandingQuery(utcEndExclusive, customerId).CountAsync();
+
+    public async Task<OutstandingReportExportData> GetOutstandingReportExportAsync(
+        DateOnly invoiceDateUpTo,
+        DateTime utcEndExclusive,
+        int? customerId)
+    {
+        var query = BuildOutstandingQuery(utcEndExclusive, customerId);
+
+        var summary = await query
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalDue = g.Sum(x => x.GrandTotal - x.PaidAmount)
+            })
+            .FirstOrDefaultAsync();
+
+        var rows = await query
+            .OrderBy(x => x.InvoiceDate)
+            .ThenBy(x => x.Id)
+            .Select(x => new OutstandingInvoiceRowDto
+            {
+                Id = x.Id,
+                InvoiceNumber = x.InvoiceNumber ?? string.Empty,
+                InvoiceDate = x.InvoiceDate,
+                CustomerId = x.CustomerId,
+                CustomerName = x.Customer != null ? x.Customer.Name : string.Empty,
+                GrandTotal = x.GrandTotal,
+                PaidAmount = x.PaidAmount,
+                AmountDue = x.GrandTotal - x.PaidAmount,
+                PaymentStatus = x.PaymentStatus.ToString()
+            })
+            .ToListAsync();
+
+        foreach (var row in rows)
+        {
+            var istDate = ToIstDateOnly(row.InvoiceDate);
+            row.AgeDays = Math.Max(0, invoiceDateUpTo.DayNumber - istDate.DayNumber);
+        }
+
+        return new OutstandingReportExportData
+        {
+            TotalDue = RoundMoney(summary?.TotalDue ?? 0m),
+            Rows = rows
+        };
+    }
+
+    private IQueryable<Invoice> BuildSalesFinalizedQuery(DateTime utcStart, DateTime utcEndExclusive, int? customerId)
+    {
+        var query = _dbContext.Invoices
+            .AsNoTracking()
+            .Where(x => x.Status == InvoiceStatus.Finalized && x.InvoiceDate >= utcStart && x.InvoiceDate < utcEndExclusive);
+
+        if (customerId.HasValue)
+        {
+            query = query.Where(x => x.CustomerId == customerId.Value);
+        }
+
+        return query;
+    }
+
+    private IQueryable<Item> BuildStockQuery(int? categoryId, string? search, bool? isActive)
+    {
+        var query = _dbContext.Items.AsNoTracking().AsQueryable();
+
+        if (categoryId.HasValue)
+        {
+            query = query.Where(x => x.CategoryId == categoryId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) || x.Name.Contains(term));
+        }
+
+        if (isActive.HasValue)
+        {
+            query = query.Where(x => x.IsActive == isActive.Value);
+        }
+
+        return query;
+    }
+
+    private IQueryable<Item> BuildLowStockQuery()
+        => _dbContext.Items
+            .AsNoTracking()
+            .Where(x => x.IsActive && x.CurrentStock <= x.ReorderLevel);
+
+    private IQueryable<Invoice> BuildOutstandingQuery(DateTime utcEndExclusive, int? customerId)
+    {
+        var query = _dbContext.Invoices
+            .AsNoTracking()
+            .Where(x =>
+                x.Status == InvoiceStatus.Finalized &&
+                x.InvoiceDate < utcEndExclusive &&
+                x.GrandTotal > x.PaidAmount);
+
+        if (customerId.HasValue)
+        {
+            query = query.Where(x => x.CustomerId == customerId.Value);
+        }
+
+        return query;
+    }
+
     private static decimal RoundMoney(decimal value)
         => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 

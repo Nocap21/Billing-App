@@ -9,6 +9,10 @@ import { AuthService } from '../../../core/services/auth.service';
 import { InvoicesService } from '../../../core/services/invoices.service';
 import { MastersService } from '../../../core/services/masters.service';
 import { extractApiErrorMessage } from '../../../core/utils/api-error.util';
+import {
+  extractBlobApiErrorMessage,
+  saveBlobResponse,
+} from '../../../core/utils/file-download.util';
 
 @Component({
   selector: 'app-invoice-form-page',
@@ -34,6 +38,7 @@ export class InvoiceFormPageComponent implements OnInit {
 
   readonly isLoading = signal(false);
   readonly isSubmitting = signal(false);
+  readonly isDownloadingPdf = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
 
@@ -481,6 +486,31 @@ export class InvoiceFormPageComponent implements OnInit {
 
   printInvoice(): void {
     window.print();
+  }
+
+  downloadPdf(): void {
+    const current = this.invoice();
+    if (!current || (current.status !== 'Finalized' && current.status !== 'Cancelled')) {
+      return;
+    }
+
+    this.isDownloadingPdf.set(true);
+    this.errorMessage.set(null);
+
+    this.invoicesService
+      .downloadPdf(current.id)
+      .pipe(finalize(() => this.isDownloadingPdf.set(false)))
+      .subscribe({
+        next: (response) => {
+          const fallback = `${current.invoiceNumber || `invoice-${current.id}`}.pdf`;
+          saveBlobResponse(response, fallback);
+        },
+        error: (err: unknown) => {
+          void extractBlobApiErrorMessage(err, 'Failed to download invoice PDF.').then((msg) => {
+            this.errorMessage.set(msg);
+          });
+        },
+      });
   }
 
   private reloadInvoiceAndPayments(id: number, message: string): void {

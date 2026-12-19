@@ -103,10 +103,10 @@ public class ReportService : IReportService
             utcLast30DaysStart);
     }
 
-    private static DateOnly GetTodayIstDateOnly()
+    internal static DateOnly GetTodayIstDateOnly()
         => DateOnly.FromDateTime(DocumentHelpers.GetTodayIstDate());
 
-    private static (DateOnly FromDate, DateOnly ToDate, string? Error) ResolveAndValidateDateRange(
+    internal static (DateOnly FromDate, DateOnly ToDate, string? Error) ResolveAndValidateDateRange(
         DateOnly? from,
         DateOnly? to)
     {
@@ -128,7 +128,7 @@ public class ReportService : IReportService
         return (fromDate, toDate, null);
     }
 
-    private static (DateTime UtcStart, DateTime UtcEndExclusive) ConvertIstDateRangeToUtc(
+    internal static (DateTime UtcStart, DateTime UtcEndExclusive) ConvertIstDateRangeToUtc(
         DateOnly fromDate,
         DateOnly toDate)
     {
