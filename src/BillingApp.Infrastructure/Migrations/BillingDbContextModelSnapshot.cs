@@ -377,6 +377,8 @@ namespace BillingApp.Infrastructure.Migrations
 
                     b.HasIndex("CustomerId", "InvoiceDate");
 
+                    b.HasIndex("Status", "InvoiceDate");
+
                     b.ToTable("Invoices", null, t =>
                         {
                             t.HasCheckConstraint("CK_Invoices_PaidAmount_Range", "[PaidAmount] >= 0 AND [PaidAmount] <= [GrandTotal]");
@@ -568,6 +570,10 @@ namespace BillingApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("InvoiceId");
+
+                    b.HasIndex("PaymentDate");
+
+                    b.HasIndex("ReversedAtUtc");
 
                     b.ToTable("Payments", null, t =>
                         {

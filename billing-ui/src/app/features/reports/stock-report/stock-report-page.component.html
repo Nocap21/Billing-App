@@ -1,0 +1,130 @@
+<div class="container py-4">
+  <h1 class="h4 mb-3">Stock Valuation Report</h1>
+
+  <form class="card card-body mb-3" (ngSubmit)="applyFilters()">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="stock-category">Category</label>
+        <select
+          id="stock-category"
+          class="form-select form-select-sm"
+          [ngModel]="categoryId()"
+          (ngModelChange)="categoryId.set($event === '' ? null : +$event)"
+          name="categoryId"
+        >
+          <option value="">All Categories</option>
+          @for (cat of categories(); track cat.id) {
+            <option [value]="cat.id">{{ cat.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="stock-search">Search</label>
+        <input
+          id="stock-search"
+          type="text"
+          class="form-control form-control-sm"
+          placeholder="Code or item name..."
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+          name="search"
+        />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small mb-1" for="stock-status">Status</label>
+        <select
+          id="stock-status"
+          class="form-select form-select-sm"
+          [ngModel]="isActive() === null ? 'all' : isActive() ? 'true' : 'false'"
+          (ngModelChange)="onStatusChange($event)"
+          name="isActive"
+        >
+          <option value="true">Active</option>
+          <option value="false">Inactive</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">
+          Reset
+        </button>
+      </div>
+    </div>
+  </form>
+
+  @if (error(); as errMsg) {
+    <div class="alert alert-danger">{{ errMsg }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-4 text-muted">Loading stock report...</div>
+  } @else if (report(); as data) {
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Total Items</div>
+          <div class="fs-5 fw-semibold">{{ data.items.totalCount }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Total Units in Stock</div>
+          <div class="fs-5 fw-semibold">{{ data.totalUnits }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Total Stock Value</div>
+          <div class="fs-5 fw-semibold text-primary">
+            {{ data.totalStockValue | number: '1.2-2' }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (data.items.items.length === 0) {
+      <div class="alert alert-info">No items match the selected filters.</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th class="text-end">Current Stock</th>
+              <th class="text-end">Purchase Price</th>
+              <th class="text-end">Stock Value</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of data.items.items; track row.id) {
+              <tr>
+                <td>{{ row.code }}</td>
+                <td>{{ row.name }}</td>
+                <td>{{ row.categoryName }}</td>
+                <td class="text-end">{{ row.currentStock }}</td>
+                <td class="text-end">{{ row.purchasePrice | number: '1.2-2' }}</td>
+                <td class="text-end fw-semibold">{{ row.stockValue | number: '1.2-2' }}</td>
+                <td>
+                  <span class="badge" [class]="row.isActive ? 'bg-success' : 'bg-secondary'">
+                    {{ row.isActive ? 'Active' : 'Inactive' }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination-bar
+        [page]="data.items.page"
+        [pageSize]="data.items.pageSize"
+        [totalCount]="data.items.totalCount"
+        (pageChange)="onPageChange($event)"
+      />
+    }
+  }
+</div>

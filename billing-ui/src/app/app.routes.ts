@@ -112,6 +112,46 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'reports/sales',
+    loadComponent: () =>
+      import('./features/reports/sales-report/sales-report-page.component').then(
+        (m) => m.SalesReportPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'reports/stock',
+    loadComponent: () =>
+      import('./features/reports/stock-report/stock-report-page.component').then(
+        (m) => m.StockReportPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'reports/low-stock',
+    loadComponent: () =>
+      import('./features/reports/low-stock-report/low-stock-report-page.component').then(
+        (m) => m.LowStockReportPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'reports/outstanding',
+    loadComponent: () =>
+      import('./features/reports/outstanding-report/outstanding-report-page.component').then(
+        (m) => m.OutstandingReportPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'reports/reconciliation',
+    loadComponent: () =>
+      import('./features/reports/reconciliation-report/reconciliation-report-page.component').then(
+        (m) => m.ReconciliationReportPageComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
     path: 'admin',
     component: AdminComponent,
     canActivate: [authGuard, roleGuard('Admin')],
