@@ -42,4 +42,16 @@ public interface IReportRepository
         DateTime utcTomorrowStart,
         DateTime utcMonthStart,
         DateTime utcLast30DaysStart);
+
+    Task<int> CountSalesReportRowsAsync(DateTime utcStart, DateTime utcEndExclusive, int? customerId);
+    Task<SalesReportExportData> GetSalesReportExportAsync(DateTime utcStart, DateTime utcEndExclusive, int? customerId);
+
+    Task<int> CountStockReportRowsAsync(int? categoryId, string? search, bool? isActive);
+    Task<StockReportExportData> GetStockReportExportAsync(int? categoryId, string? search, bool? isActive);
+
+    Task<int> CountLowStockReportRowsAsync();
+    Task<IReadOnlyList<LowStockReportRowDto>> GetLowStockReportExportAsync();
+
+    Task<int> CountOutstandingReportRowsAsync(DateTime utcEndExclusive, int? customerId);
+    Task<OutstandingReportExportData> GetOutstandingReportExportAsync(DateOnly invoiceDateUpTo, DateTime utcEndExclusive, int? customerId);
 }
