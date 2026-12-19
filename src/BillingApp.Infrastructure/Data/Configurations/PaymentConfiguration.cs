@@ -36,5 +36,7 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
             .IsRowVersion();
 
         builder.HasIndex(x => x.InvoiceId);
+        builder.HasIndex(x => x.PaymentDate);
+        builder.HasIndex(x => x.ReversedAtUtc);
     }
 }

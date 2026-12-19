@@ -1,0 +1,140 @@
+<div class="container py-4">
+  <h1 class="h4 mb-3">Outstanding Invoices Report</h1>
+
+  <form class="card card-body mb-3" (ngSubmit)="applyFilters()">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="out-invoice-date-up-to">
+          Invoice Date Up To (IST)
+        </label>
+        <input
+          id="out-invoice-date-up-to"
+          type="date"
+          class="form-control form-control-sm"
+          [ngModel]="invoiceDateUpTo()"
+          (ngModelChange)="invoiceDateUpTo.set($event)"
+          name="invoiceDateUpTo"
+        />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="out-customer">Customer</label>
+        <select
+          id="out-customer"
+          class="form-select form-select-sm"
+          [ngModel]="customerId()"
+          (ngModelChange)="customerId.set($event === '' ? null : +$event)"
+          name="customerId"
+        >
+          <option value="">All Customers</option>
+          @for (c of customers(); track c.id) {
+            <option [value]="c.id">{{ c.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">
+          Reset
+        </button>
+      </div>
+    </div>
+  </form>
+
+  @if (error(); as errMsg) {
+    <div class="alert alert-danger">{{ errMsg }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-4 text-muted">Loading outstanding report...</div>
+  } @else if (report(); as data) {
+    <p class="text-muted small mb-2">Current balances of invoices dated up to this date.</p>
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Total Outstanding Due</div>
+          <div class="fs-5 fw-semibold text-danger">{{ data.totalDue | number: '1.2-2' }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Unpaid / Partial Invoices</div>
+          <div class="fs-5 fw-semibold">{{ data.invoices.totalCount }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Customers with Balance Due</div>
+          <div class="fs-5 fw-semibold">{{ data.customerSubtotals.length }}</div>
+        </div>
+      </div>
+    </div>
+
+    @if (data.invoices.items.length === 0) {
+      <div class="alert alert-success">
+        No outstanding invoices dated up to {{ data.invoiceDateUpTo }}.
+      </div>
+    } @else {
+      <div class="table-responsive mb-4">
+        <table class="table table-sm table-striped align-middle">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Date (IST)</th>
+              <th>Customer</th>
+              <th class="text-end">Age (Days)</th>
+              <th class="text-end">Grand Total</th>
+              <th class="text-end">Paid</th>
+              <th class="text-end">Amount Due</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of data.invoices.items; track row.id) {
+              <tr>
+                <td>{{ row.invoiceNumber }}</td>
+                <td>{{ row.invoiceDate | date: 'yyyy-MM-dd' : 'Asia/Kolkata' }}</td>
+                <td>{{ row.customerName }}</td>
+                <td class="text-end">{{ row.ageDays }}</td>
+                <td class="text-end">{{ row.grandTotal | number: '1.2-2' }}</td>
+                <td class="text-end">{{ row.paidAmount | number: '1.2-2' }}</td>
+                <td class="text-end fw-semibold text-danger">
+                  {{ row.amountDue | number: '1.2-2' }}
+                </td>
+                <td><span class="badge bg-warning text-dark">{{ row.paymentStatus }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination-bar
+        [page]="data.invoices.page"
+        [pageSize]="data.invoices.pageSize"
+        [totalCount]="data.invoices.totalCount"
+        (pageChange)="onPageChange($event)"
+      />
+
+      <h2 class="h6 mt-4 mb-2">Per-Customer Subtotals</h2>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th class="text-end">Invoices</th>
+              <th class="text-end">Total Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (cust of data.customerSubtotals; track cust.customerId) {
+              <tr>
+                <td>{{ cust.customerName }}</td>
+                <td class="text-end">{{ cust.invoiceCount }}</td>
+                <td class="text-end fw-semibold">{{ cust.totalDue | number: '1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

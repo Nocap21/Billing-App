@@ -1,0 +1,61 @@
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">Low-Stock Report</h1>
+    <button type="button" class="btn btn-outline-primary btn-sm" (click)="refresh()">Refresh</button>
+  </div>
+
+  @if (error(); as errMsg) {
+    <div class="alert alert-danger">{{ errMsg }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-4 text-muted">Loading low-stock report...</div>
+  } @else if (report(); as data) {
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Active Items At or Below Reorder Level</div>
+          <div class="fs-5 fw-semibold text-danger">{{ data.totalCount }}</div>
+        </div>
+      </div>
+    </div>
+
+    @if (data.items.length === 0) {
+      <div class="alert alert-success">All active items are above their reorder levels.</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th class="text-end">Current Stock</th>
+              <th class="text-end">Reorder Level</th>
+              <th class="text-end">Shortfall</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of data.items; track row.id) {
+              <tr>
+                <td>{{ row.code }}</td>
+                <td>{{ row.name }}</td>
+                <td>{{ row.categoryName }}</td>
+                <td class="text-end">{{ row.currentStock }}</td>
+                <td class="text-end">{{ row.reorderLevel }}</td>
+                <td class="text-end fw-semibold text-danger">{{ row.shortfall }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination-bar
+        [page]="data.page"
+        [pageSize]="data.pageSize"
+        [totalCount]="data.totalCount"
+        (pageChange)="onPageChange($event)"
+      />
+    }
+  }
+</div>

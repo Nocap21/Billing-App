@@ -14,6 +14,59 @@
         <a class="nav-link" routerLink="/purchases" routerLinkActive="active">Purchases</a>
         <a class="nav-link" routerLink="/invoices" routerLinkActive="active">Invoices</a>
         <a class="nav-link" routerLink="/stock-ledger" routerLinkActive="active">Stock Ledger</a>
+        <div class="nav-item dropdown">
+          <button
+            type="button"
+            class="nav-link dropdown-toggle btn btn-link text-decoration-none"
+            (click)="toggleReportsMenu()"
+          >
+            Reports
+          </button>
+          @if (reportsMenuOpen()) {
+            <div class="dropdown-menu show">
+              <a
+                class="dropdown-item"
+                routerLink="/reports/sales"
+                routerLinkActive="active"
+                (click)="closeReportsMenu()"
+              >
+                Sales Report
+              </a>
+              <a
+                class="dropdown-item"
+                routerLink="/reports/stock"
+                routerLinkActive="active"
+                (click)="closeReportsMenu()"
+              >
+                Stock Report
+              </a>
+              <a
+                class="dropdown-item"
+                routerLink="/reports/low-stock"
+                routerLinkActive="active"
+                (click)="closeReportsMenu()"
+              >
+                Low-Stock Report
+              </a>
+              <a
+                class="dropdown-item"
+                routerLink="/reports/outstanding"
+                routerLinkActive="active"
+                (click)="closeReportsMenu()"
+              >
+                Outstanding Report
+              </a>
+              <a
+                class="dropdown-item"
+                routerLink="/reports/reconciliation"
+                routerLinkActive="active"
+                (click)="closeReportsMenu()"
+              >
+                Reconciliation
+              </a>
+            </div>
+          }
+        </div>
         <a class="nav-link" routerLink="/business-profile" routerLinkActive="active">
           Business Profile
         </a>

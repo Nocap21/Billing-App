@@ -69,5 +69,6 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.CustomerId, x.InvoiceDate });
+        builder.HasIndex(x => new { x.Status, x.InvoiceDate });
     }
 }

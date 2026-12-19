@@ -1,0 +1,149 @@
+<div class="container py-4">
+  <h1 class="h4 mb-3">Sales Report</h1>
+
+  <form class="card card-body mb-3" (ngSubmit)="applyFilters()">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="sales-from">From (IST)</label>
+        <input
+          id="sales-from"
+          type="date"
+          class="form-control form-control-sm"
+          [ngModel]="fromDate()"
+          (ngModelChange)="fromDate.set($event)"
+          name="fromDate"
+        />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="sales-to">To (IST)</label>
+        <input
+          id="sales-to"
+          type="date"
+          class="form-control form-control-sm"
+          [ngModel]="toDate()"
+          (ngModelChange)="toDate.set($event)"
+          name="toDate"
+        />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="sales-customer">Customer</label>
+        <select
+          id="sales-customer"
+          class="form-select form-select-sm"
+          [ngModel]="customerId()"
+          (ngModelChange)="customerId.set($event === '' ? null : +$event)"
+          name="customerId"
+        >
+          <option value="">All Customers</option>
+          @for (c of customers(); track c.id) {
+            <option [value]="c.id">{{ c.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">
+          Reset
+        </button>
+      </div>
+    </div>
+  </form>
+
+  @if (error(); as errMsg) {
+    <div class="alert alert-danger">{{ errMsg }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-4 text-muted">Loading sales report...</div>
+  } @else if (report(); as data) {
+    <div class="row g-3 mb-3">
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Finalized Invoices</div>
+          <div class="fs-5 fw-semibold">{{ data.summary.invoiceCount }}</div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Subtotal</div>
+          <div class="fs-5 fw-semibold">{{ data.summary.subTotal | number: '1.2-2' }}</div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">CGST + SGST</div>
+          <div class="fs-6 fw-semibold">
+            {{ data.summary.cgstTotal | number: '1.2-2' }} /
+            {{ data.summary.sgstTotal | number: '1.2-2' }}
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">IGST</div>
+          <div class="fs-5 fw-semibold">{{ data.summary.igstTotal | number: '1.2-2' }}</div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Grand Total</div>
+          <div class="fs-5 fw-semibold text-primary">
+            {{ data.summary.grandTotal | number: '1.2-2' }}
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2 border-warning">
+          <div class="text-muted small">Cancelled ({{ data.summary.cancelledInvoiceCount }})</div>
+          <div class="fs-6 fw-semibold text-warning-emphasis">
+            {{ data.summary.cancelledGrandTotal | number: '1.2-2' }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (data.invoices.items.length === 0) {
+      <div class="alert alert-info">No finalized invoices found for the selected period.</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Date (IST)</th>
+              <th>Customer</th>
+              <th class="text-end">Subtotal</th>
+              <th class="text-end">CGST</th>
+              <th class="text-end">SGST</th>
+              <th class="text-end">IGST</th>
+              <th class="text-end">Grand Total</th>
+              <th>Payment</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of data.invoices.items; track row.id) {
+              <tr>
+                <td>{{ row.invoiceNumber }}</td>
+                <td>{{ row.invoiceDate | date: 'yyyy-MM-dd' : 'Asia/Kolkata' }}</td>
+                <td>{{ row.customerName }}</td>
+                <td class="text-end">{{ row.subTotal | number: '1.2-2' }}</td>
+                <td class="text-end">{{ row.cgstTotal | number: '1.2-2' }}</td>
+                <td class="text-end">{{ row.sgstTotal | number: '1.2-2' }}</td>
+                <td class="text-end">{{ row.igstTotal | number: '1.2-2' }}</td>
+                <td class="text-end fw-semibold">{{ row.grandTotal | number: '1.2-2' }}</td>
+                <td><span class="badge bg-secondary">{{ row.paymentStatus }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <app-pagination-bar
+        [page]="data.invoices.page"
+        [pageSize]="data.invoices.pageSize"
+        [totalCount]="data.invoices.totalCount"
+        (pageChange)="onPageChange($event)"
+      />
+    }
+  }
+</div>

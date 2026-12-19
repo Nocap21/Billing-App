@@ -1,25 +1,93 @@
 <div class="container py-4">
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <h1 class="h4 mb-3">Welcome to Billing App</h1>
-      <p class="mb-2">
-        <strong>Email:</strong> {{ authService.email() }}
-      </p>
-      <p class="mb-4">
-        <strong>Role:</strong>
-        <span class="badge bg-secondary ms-1">{{ authService.role() }}</span>
-      </p>
-
-      <div class="d-flex gap-2">
-        @if (authService.isAdmin()) {
-          <a routerLink="/admin" class="btn btn-outline-primary">
-            Go to Admin Page
-          </a>
-        }
-        <button type="button" class="btn btn-outline-danger" (click)="authService.logout()">
-          Logout
-        </button>
-      </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+      <h1 class="h4 mb-0">Dashboard</h1>
+      <span class="text-muted small">
+        Signed in as {{ authService.email() }} ({{ authService.role() }})
+      </span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a routerLink="/invoices/new" class="btn btn-primary btn-sm">New Invoice</a>
+      <a routerLink="/reports/sales" class="btn btn-outline-secondary btn-sm">Sales Report</a>
+      <a routerLink="/reports/reconciliation" class="btn btn-outline-secondary btn-sm">
+        Reconciliation
+      </a>
     </div>
   </div>
+
+  @if (error(); as errMsg) {
+    <div class="alert alert-danger">{{ errMsg }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-5 text-muted">Loading dashboard...</div>
+  } @else if (dashboard(); as data) {
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card card-body">
+          <div class="text-muted small">Today's Sales (IST)</div>
+          <div class="fs-4 fw-semibold text-primary">
+            {{ data.todaySalesTotal | number: '1.2-2' }}
+          </div>
+          <div class="small text-muted">{{ data.todayInvoiceCount }} invoice(s)</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card card-body">
+          <div class="text-muted small">This Month's Sales (IST)</div>
+          <div class="fs-4 fw-semibold">{{ data.thisMonthSalesTotal | number: '1.2-2' }}</div>
+          <a routerLink="/reports/sales" class="small">View sales report</a>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card card-body">
+          <div class="text-muted small">Total Outstanding</div>
+          <div class="fs-4 fw-semibold text-danger">
+            {{ data.totalOutstanding | number: '1.2-2' }}
+          </div>
+          <a routerLink="/reports/outstanding" class="small">View outstanding</a>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card card-body">
+          <div class="text-muted small">Low-Stock Items</div>
+          <div class="fs-4 fw-semibold text-warning-emphasis">{{ data.lowStockCount }}</div>
+          <a routerLink="/reports/low-stock" class="small">View low-stock</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="card h-100">
+          <div class="card-header">Last 30 Days Sales (IST)</div>
+          <div class="card-body" style="height: 300px">
+            <canvas #salesChart></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="card h-100">
+          <div class="card-header">Top 5 Items This Month</div>
+          <div class="card-body">
+            @if (data.topItemsThisMonth.length === 0) {
+              <p class="text-muted mb-0">No finalized sales this month yet.</p>
+            } @else {
+              <ul class="list-group list-group-flush">
+                @for (item of data.topItemsThisMonth; track item.itemId) {
+                  <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                    <div>
+                      <div class="fw-semibold">{{ item.name }}</div>
+                      <div class="small text-muted">{{ item.code }} · Qty: {{ item.quantitySold }}</div>
+                    </div>
+                    <span class="fw-semibold">{{ item.revenue | number: '1.2-2' }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  }
 </div>

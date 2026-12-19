@@ -1,0 +1,170 @@
+<div class="container py-4">
+  <h1 class="h4 mb-3">Reconciliation Report</h1>
+
+  <form class="card card-body mb-3" (ngSubmit)="applyFilters()">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="rec-from">From (IST)</label>
+        <input
+          id="rec-from"
+          type="date"
+          class="form-control form-control-sm"
+          [ngModel]="fromDate()"
+          (ngModelChange)="fromDate.set($event)"
+          name="fromDate"
+        />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="rec-to">To (IST)</label>
+        <input
+          id="rec-to"
+          type="date"
+          class="form-control form-control-sm"
+          [ngModel]="toDate()"
+          (ngModelChange)="toDate.set($event)"
+          name="toDate"
+        />
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">
+          Reset
+        </button>
+      </div>
+    </div>
+  </form>
+
+  @if (error(); as errMsg) {
+    <div class="alert alert-danger">{{ errMsg }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-4 text-muted">Loading reconciliation report...</div>
+  } @else if (report(); as data) {
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Finalized Invoices ({{ data.finalizedInvoiceCount }})</div>
+          <div class="fs-5 fw-semibold">{{ data.finalizedGrandTotal | number: '1.2-2' }}</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Payments Received</div>
+          <div class="fs-5 fw-semibold text-success">
+            {{ data.paymentsReceivedTotal | number: '1.2-2' }}
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Payments Reversed</div>
+          <div class="fs-5 fw-semibold text-warning-emphasis">
+            {{ data.paymentsReversedTotal | number: '1.2-2' }}
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Net Payments</div>
+          <div class="fs-5 fw-semibold">{{ data.netPaymentsTotal | number: '1.2-2' }}</div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card card-body py-2">
+          <div class="text-muted small">Outstanding Now</div>
+          <div class="fs-5 fw-semibold text-danger">
+            {{ data.outstandingNowOnInvoicesUpToRangeEnd | number: '1.2-2' }}
+          </div>
+          <div class="text-muted" style="font-size: 0.72rem">
+            Current balances of invoices dated up to this date.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="h5 mt-4 mb-3">Checks across all records (not limited to the date range)</h2>
+
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Invoice PaidAmount vs. Received Payments</span>
+        <span class="badge" [class]="data.paymentCheckPassed ? 'bg-success' : 'bg-danger'">
+          {{ data.paymentCheckPassed ? 'Passed' : 'Failed' }}
+        </span>
+      </div>
+      <div class="card-body">
+        @if (data.paymentMismatches.length === 0) {
+          <p class="text-muted mb-0">No invoice payment mismatches detected.</p>
+        } @else {
+          <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+              <thead>
+                <tr>
+                  <th>Invoice ID</th>
+                  <th>Invoice #</th>
+                  <th>Status</th>
+                  <th class="text-end">Recorded Paid</th>
+                  <th class="text-end">Sum of Received</th>
+                  <th class="text-end">Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of data.paymentMismatches; track m.invoiceId) {
+                  <tr>
+                    <td>{{ m.invoiceId }}</td>
+                    <td>{{ m.invoiceNumber || '—' }}</td>
+                    <td>{{ m.status }}</td>
+                    <td class="text-end">{{ m.recordedPaidAmount | number: '1.2-2' }}</td>
+                    <td class="text-end">{{ m.sumOfReceivedPayments | number: '1.2-2' }}</td>
+                    <td class="text-end text-danger fw-semibold">
+                      {{ m.difference | number: '1.2-2' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Item CurrentStock vs. Latest StockLedger BalanceAfter</span>
+        <span class="badge" [class]="data.stockCheckPassed ? 'bg-success' : 'bg-danger'">
+          {{ data.stockCheckPassed ? 'Passed' : 'Failed' }}
+        </span>
+      </div>
+      <div class="card-body">
+        @if (data.stockMismatches.length === 0) {
+          <p class="text-muted mb-0">No item stock mismatches detected.</p>
+        } @else {
+          <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+              <thead>
+                <tr>
+                  <th>Item ID</th>
+                  <th>Code</th>
+                  <th>Name</th>
+                  <th class="text-end">CurrentStock</th>
+                  <th class="text-end">Latest Ledger BalanceAfter</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of data.stockMismatches; track m.itemId) {
+                  <tr>
+                    <td>{{ m.itemId }}</td>
+                    <td>{{ m.code }}</td>
+                    <td>{{ m.name }}</td>
+                    <td class="text-end text-danger fw-semibold">{{ m.currentStock }}</td>
+                    <td class="text-end">{{ m.latestLedgerBalanceAfter }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>
