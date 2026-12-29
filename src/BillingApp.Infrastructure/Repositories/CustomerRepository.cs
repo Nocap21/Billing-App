@@ -27,7 +27,6 @@ public class CustomerRepository : ICustomerRepository
             var term = search.Trim();
             query = query.Where(x =>
                 x.Name.Contains(term) ||
-                (x.Phone != null && x.Phone.Contains(term)) ||
                 (x.Gstin != null && x.Gstin.Contains(term)));
         }
 

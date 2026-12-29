@@ -52,9 +52,9 @@ public class ItemService : IItemService
             return ServiceResult<ItemDto>.BadRequest("Code and Name are required.");
         }
 
-        if (request.PurchasePrice < 0m || request.SalePrice < 0m || request.ReorderLevel < 0)
+        if (request.PurchasePrice < 0m || request.SalePrice < 0m)
         {
-            return ServiceResult<ItemDto>.BadRequest("Prices and ReorderLevel must be zero or greater.");
+            return ServiceResult<ItemDto>.BadRequest("Prices must be zero or greater.");
         }
 
         if (await _itemRepository.ExistsByCodeAsync(code))
@@ -117,9 +117,9 @@ public class ItemService : IItemService
             return ServiceResult<ItemDto>.BadRequest("Code and Name are required.");
         }
 
-        if (request.PurchasePrice < 0m || request.SalePrice < 0m || request.ReorderLevel < 0)
+        if (request.PurchasePrice < 0m || request.SalePrice < 0m)
         {
-            return ServiceResult<ItemDto>.BadRequest("Prices and ReorderLevel must be zero or greater.");
+            return ServiceResult<ItemDto>.BadRequest("Prices must be zero or greater.");
         }
 
         if (await _itemRepository.ExistsByCodeAsync(code, id))
