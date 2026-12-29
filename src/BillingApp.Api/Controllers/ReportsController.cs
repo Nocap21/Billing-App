@@ -67,6 +67,7 @@ public class ReportsController : ApiControllerBase
     }
 
     [HttpGet("sales/export")]
+    [Authorize(Roles = AppRoles.Admin)]
     [Produces("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

@@ -189,7 +189,7 @@ public class ReportExportService : IReportExportService
         var rows = await _reportRepository.GetLowStockReportExportAsync();
         var totalCurrentStock = rows.Sum(x => (long)x.CurrentStock);
         var totalReorderLevel = rows.Sum(x => (long)x.ReorderLevel);
-        var totalShortfall = rows.Sum(x => (long)x.Shortfall);
+        var totalShortfall = rows.Sum(x => (long)x.ReorderLevel);
 
         var bytes = BuildWorkbook(
             "Low Stock",
