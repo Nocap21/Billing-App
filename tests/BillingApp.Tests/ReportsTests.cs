@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -533,5 +534,38 @@ public class ReportsTests : IClassFixture<BillingAppWebFactory>
 
         Assert.NotEmpty(adminFile);
         Assert.NotEmpty(staffFile);
+    }
+
+    [Fact]
+    public async Task LowStockReportExport_FooterShortfall_EqualsSumOfIndividualShortfalls()
+    {
+        await using var factory = new BillingAppWebFactory();
+        await factory.InitializeAsync();
+
+        var admin = await CreateAuthorizedClientAsync(
+            factory,
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        await SetupCustomerAndStockedItemAsync(
+            admin,
+            "LS1",
+            initialStock: 2,
+            reorderLevel: 10);
+
+        var response = await admin.GetAsync("/api/reports/low-stock/export");
+        response.EnsureSuccessStatusCode();
+
+        var fileBytes = await response.Content.ReadAsByteArrayAsync();
+
+        using var stream = new MemoryStream(fileBytes);
+        using var workbook = new XLWorkbook(stream);
+
+        var worksheet = workbook.Worksheet("Low Stock");
+
+        // Data starts at row 3; the totals row follows the data.
+        var totalRow = worksheet.LastRowUsed()!.RowNumber();
+
+        Assert.Equal(8, worksheet.Cell(totalRow, 6).GetValue<long>());
     }
 }
