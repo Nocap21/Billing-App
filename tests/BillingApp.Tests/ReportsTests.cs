@@ -492,4 +492,46 @@ public class ReportsTests : IClassFixture<BillingAppWebFactory>
         var tooLongRange = await staff.GetAsync("/api/reports/sales?from=2025-01-01&to=2026-01-05");
         Assert.Equal(HttpStatusCode.BadRequest, tooLongRange.StatusCode);
     }
+
+    [Fact]
+    public async Task SalesReportExport_AdminAndBillingStaff_CanExportExcel()
+    {
+        await using var factory = new BillingAppWebFactory();
+        await factory.InitializeAsync();
+
+        var admin = await CreateAuthorizedClientAsync(
+            factory,
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var staff = await CreateAuthorizedClientAsync(
+            factory,
+            BillingAppWebFactory.StaffEmail,
+            BillingAppWebFactory.StaffPassword);
+
+        var adminResponse = await admin.GetAsync("/api/reports/sales/export");
+        var staffResponse = await staff.GetAsync("/api/reports/sales/export");
+
+        Assert.True(
+            adminResponse.StatusCode == HttpStatusCode.OK,
+            $"Admin export failed: {(int)adminResponse.StatusCode} - {await adminResponse.Content.ReadAsStringAsync()}");
+
+        Assert.True(
+            staffResponse.StatusCode == HttpStatusCode.OK,
+            $"Billing Staff export failed: {(int)staffResponse.StatusCode} - {await staffResponse.Content.ReadAsStringAsync()}");
+
+        Assert.Equal(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            adminResponse.Content.Headers.ContentType?.MediaType);
+
+        Assert.Equal(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            staffResponse.Content.Headers.ContentType?.MediaType);
+
+        var adminFile = await adminResponse.Content.ReadAsByteArrayAsync();
+        var staffFile = await staffResponse.Content.ReadAsByteArrayAsync();
+
+        Assert.NotEmpty(adminFile);
+        Assert.NotEmpty(staffFile);
+    }
 }
