@@ -109,6 +109,9 @@
                   form.controls.reorderLevel.touched && form.controls.reorderLevel.invalid
                 "
               />
+              @if (form.controls.reorderLevel.touched && form.controls.reorderLevel.hasError('min')) {
+              <div class="invalid-feedback">Reorder Level must be 0 or greater.</div>
+              }
             </div>
 
             <div class="col-md-4">
