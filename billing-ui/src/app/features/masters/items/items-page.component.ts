@@ -106,7 +106,7 @@ export class ItemsPageComponent implements OnInit {
     taxRateId: [0, [Validators.required, Validators.min(1), this.activeTaxRateValidator]],
     purchasePrice: [0, [Validators.required, Validators.min(0)]],
     salePrice: [0, [Validators.required, Validators.min(0)]],
-    reorderLevel: [0, [Validators.required]],
+    reorderLevel: [0, [Validators.required, Validators.min(0)]],
   });
 
   private readonly loadTrigger$ = new Subject<void>();
