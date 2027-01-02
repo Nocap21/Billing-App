@@ -76,7 +76,7 @@ export interface StockLedgerEntry {
   itemId: number;
   itemCode: string;
   itemName: string;
-  movementType: 'PurchaseIn' | 'PurchaseCancelOut' | string;
+  movementType: 'PurchaseIn' | 'PurchaseCancelOut' | 'SaleOut' | 'SaleCancelIn' | string;
   quantityChange: number;
   balanceAfter: number;
   referenceType: string;
@@ -87,6 +87,7 @@ export interface StockLedgerEntry {
 
 export interface StockLedgerListQueryParams {
   itemId?: number | null;
+  movementType?: string | null;
   fromDate?: string;
   toDate?: string;
   page: number;

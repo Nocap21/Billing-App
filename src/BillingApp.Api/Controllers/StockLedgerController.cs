@@ -21,8 +21,9 @@ public class StockLedgerController : ApiControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(PagedResultDto<StockLedgerDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResultDto<StockLedgerDto>>> GetAll([FromQuery] StockLedgerListQuery query)
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetAll([FromQuery] StockLedgerListQuery query)
     {
-        return Ok(await _stockLedgerService.GetPagedAsync(query));
+        return FromServiceResult(await _stockLedgerService.GetPagedAsync(query));
     }
 }

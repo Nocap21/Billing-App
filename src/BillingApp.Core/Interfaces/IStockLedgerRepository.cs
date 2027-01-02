@@ -6,6 +6,7 @@ public interface IStockLedgerRepository
 {
     Task<(IReadOnlyList<StockLedger> Items, int TotalCount)> GetPagedAsync(
         int? itemId,
+        StockMovementType? movementType,
         DateTime? fromDate,
         DateTime? toDate,
         int page,

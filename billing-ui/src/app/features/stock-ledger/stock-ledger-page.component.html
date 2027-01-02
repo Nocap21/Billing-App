@@ -7,7 +7,7 @@
   <div class="card mb-3">
     <div class="card-body">
       <form class="row g-2 align-items-end" (ngSubmit)="applyFilters()">
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label class="form-label small mb-1" for="ledger-item">Item</label>
           <select
             id="ledger-item"
@@ -22,6 +22,22 @@
                 {{ item.code }} - {{ item.name }} (Stock: {{ item.currentStock }})
               </option>
             }
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="ledger-movement-type">Movement Type</label>
+          <select
+            id="ledger-movement-type"
+            class="form-select form-select-sm"
+            [ngModel]="selectedMovementType()"
+            (ngModelChange)="selectedMovementType.set($event)"
+            name="movementType"
+          >
+            <option value="">All</option>
+            <option value="PurchaseIn">PurchaseIn</option>
+            <option value="PurchaseCancelOut">PurchaseCancel</option>
+            <option value="SaleOut">SaleOut</option>
+            <option value="SaleCancelIn">SaleCancel</option>
           </select>
         </div>
         <div class="col-md-2">
@@ -46,7 +62,7 @@
             name="toDate"
           />
         </div>
-        <div class="col-md-4 d-flex gap-2">
+        <div class="col-md-2 d-flex gap-2">
           <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">
             Reset

@@ -16,6 +16,7 @@ public class StockLedgerRepository : IStockLedgerRepository
 
     public async Task<(IReadOnlyList<StockLedger> Items, int TotalCount)> GetPagedAsync(
         int? itemId,
+        StockMovementType? movementType,
         DateTime? fromDate,
         DateTime? toDate,
         int page,
@@ -29,6 +30,11 @@ public class StockLedgerRepository : IStockLedgerRepository
         if (itemId.HasValue)
         {
             query = query.Where(x => x.ItemId == itemId.Value);
+        }
+
+        if (movementType.HasValue)
+        {
+            query = query.Where(x => x.MovementType == movementType.Value);
         }
 
         if (fromDate.HasValue)

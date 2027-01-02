@@ -71,6 +71,9 @@ export class PurchasesService {
     if (query.itemId != null) {
       params = params.set('itemId', String(query.itemId));
     }
+    if (query.movementType?.trim()) {
+      params = params.set('movementType', query.movementType.trim());
+    }
     if (query.fromDate) {
       params = params.set('fromDate', query.fromDate);
     }

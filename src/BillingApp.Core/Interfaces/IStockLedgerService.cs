@@ -5,5 +5,5 @@ namespace BillingApp.Core.Interfaces;
 
 public interface IStockLedgerService
 {
-    Task<PagedResultDto<StockLedgerDto>> GetPagedAsync(StockLedgerListQuery query);
+    Task<ServiceResult<PagedResultDto<StockLedgerDto>>> GetPagedAsync(StockLedgerListQuery query);
 }
