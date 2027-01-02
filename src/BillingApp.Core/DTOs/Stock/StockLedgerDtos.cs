@@ -5,19 +5,21 @@ namespace BillingApp.Core.DTOs.Stock;
 public class StockLedgerListQuery
 {
     public int? ItemId { get; set; }
+    public string? MovementType { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
     public int Page { get; set; } = ListQuery.DefaultPage;
     public int PageSize { get; set; } = ListQuery.DefaultPageSize;
 
-    public (int? ItemId, DateTime? FromDate, DateTime? ToDate, int Page, int PageSize) Normalize()
+    public (int? ItemId, string? MovementType, DateTime? FromDate, DateTime? ToDate, int Page, int PageSize) Normalize()
     {
+        var normalizedMovementType = string.IsNullOrWhiteSpace(MovementType) ? null : MovementType.Trim();
         var normalizedPage = Page < 1 ? ListQuery.DefaultPage : Page;
         var normalizedPageSize = PageSize < 1
             ? ListQuery.DefaultPageSize
             : Math.Min(PageSize, ListQuery.MaxPageSize);
 
-        return (ItemId, FromDate, ToDate, normalizedPage, normalizedPageSize);
+        return (ItemId, normalizedMovementType, FromDate, ToDate, normalizedPage, normalizedPageSize);
     }
 }
 

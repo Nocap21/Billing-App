@@ -14,9 +14,22 @@ public class StockLedgerService : IStockLedgerService
         _stockLedgerRepository = stockLedgerRepository;
     }
 
-    public async Task<PagedResultDto<StockLedgerDto>> GetPagedAsync(StockLedgerListQuery query)
+    public async Task<ServiceResult<PagedResultDto<StockLedgerDto>>> GetPagedAsync(StockLedgerListQuery query)
     {
-        var (itemId, fromDate, toDate, page, pageSize) = query.Normalize();
+        var (itemId, movementTypeText, fromDate, toDate, page, pageSize) = query.Normalize();
+
+        StockMovementType? parsedMovementType = null;
+        if (movementTypeText is not null && !string.Equals(movementTypeText, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<StockMovementType>(movementTypeText, ignoreCase: true, out var movementTypeValue)
+                || !Enum.IsDefined(movementTypeValue))
+            {
+                return ServiceResult<PagedResultDto<StockLedgerDto>>.BadRequest(
+                    $"Invalid movement type '{movementTypeText}'.");
+            }
+
+            parsedMovementType = movementTypeValue;
+        }
 
         DateTime? utcFrom = fromDate.HasValue
             ? DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc)
@@ -27,18 +40,19 @@ public class StockLedgerService : IStockLedgerService
 
         var (items, totalCount) = await _stockLedgerRepository.GetPagedAsync(
             itemId,
+            parsedMovementType,
             utcFrom,
             utcTo,
             page,
             pageSize);
 
-        return new PagedResultDto<StockLedgerDto>
+        return ServiceResult<PagedResultDto<StockLedgerDto>>.Ok(new PagedResultDto<StockLedgerDto>
         {
             Items = items.Select(MapToDto).ToList(),
             TotalCount = totalCount,
             Page = page,
             PageSize = pageSize
-        };
+        });
     }
 
     private static StockLedgerDto MapToDto(StockLedger entry) => new()

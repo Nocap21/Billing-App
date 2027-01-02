@@ -28,6 +28,7 @@ export class StockLedgerPageComponent implements OnInit {
   readonly pageSize = 15;
 
   readonly selectedItemId = signal<number | null>(null);
+  readonly selectedMovementType = signal('');
   readonly fromDate = signal('');
   readonly toDate = signal('');
 
@@ -47,6 +48,7 @@ export class StockLedgerPageComponent implements OnInit {
           this.purchasesService
             .getStockLedger({
               itemId: this.selectedItemId(),
+              movementType: this.selectedMovementType() || undefined,
               fromDate: this.fromDate() || undefined,
               toDate: this.toDate() || undefined,
               page: this.page(),
@@ -85,6 +87,7 @@ export class StockLedgerPageComponent implements OnInit {
 
   clearFilters(): void {
     this.selectedItemId.set(null);
+    this.selectedMovementType.set('');
     this.fromDate.set('');
     this.toDate.set('');
     this.page.set(1);

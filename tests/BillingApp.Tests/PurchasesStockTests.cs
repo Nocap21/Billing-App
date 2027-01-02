@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using BillingApp.Core.Common;
 using BillingApp.Core.DTOs.Auth;
+using BillingApp.Core.DTOs.Invoices;
 using BillingApp.Core.DTOs.Masters;
 using BillingApp.Core.DTOs.Purchases;
 using BillingApp.Core.DTOs.Stock;
@@ -497,6 +498,149 @@ public class PurchasesStockTests : IClassFixture<BillingAppWebFactory>
         Assert.Equal(HttpStatusCode.Forbidden, cancelRes.StatusCode);
     }
 
+    [Fact]
+    public async Task StockLedger_MovementTypeFilter_FiltersAllFourTypes_Paginates_AndRejectsInvalid()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var profileRes = await adminClient.PutAsJsonAsync("/api/business-profile", new UpdateBusinessProfileDto
+        {
+            Name = "Proazure Billing Pvt Ltd",
+            StateCode = "27",
+            Gstin = "27AAACP1234A1Z5",
+            Address = "Mumbai, MH"
+        });
+        profileRes.EnsureSuccessStatusCode();
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (supplier, item) = await CreateSupplierAndItemAsync(adminClient, suffix);
+
+        var custRes = await adminClient.PostAsJsonAsync("/api/customers", new CreateCustomerDto
+        {
+            Name = $"LedgerCust-{suffix}",
+            StateCode = "27"
+        });
+        custRes.EnsureSuccessStatusCode();
+        var customer = await custRes.Content.ReadFromJsonAsync<CustomerDto>();
+        Assert.NotNull(customer);
+
+        // 1 & 2. Two PurchaseIn entries
+        var purchase1 = await CreateAndPostAsync(adminClient, supplier.Id, item.Id, DateTime.UtcNow);
+        var purchase2 = await CreateAndPostAsync(adminClient, supplier.Id, item.Id, DateTime.UtcNow);
+
+        // 3. One PurchaseCancelOut entry
+        var cancelPurRes = await adminClient.PostAsJsonAsync(
+            $"/api/purchases/{purchase2.Id}/cancel",
+            new CancelPurchaseDto { RowVersion = purchase2.RowVersion, Reason = "Test cancel" });
+        cancelPurRes.EnsureSuccessStatusCode();
+
+        // 4. One SaleOut entry (item currently has stock 1 from purchase1; post another 5 first)
+        var createPur3Res = await adminClient.PostAsJsonAsync("/api/purchases", new CreatePurchaseDto
+        {
+            SupplierId = supplier.Id,
+            PurchaseDate = DateTime.UtcNow,
+            Items = [new SavePurchaseItemDto { ItemId = item.Id, Quantity = 5, UnitPrice = 100m }]
+        });
+        createPur3Res.EnsureSuccessStatusCode();
+        var draftPur3 = await createPur3Res.Content.ReadFromJsonAsync<PurchaseDto>();
+        Assert.NotNull(draftPur3);
+        var postPur3Res = await adminClient.PostAsJsonAsync(
+            $"/api/purchases/{draftPur3.Id}/post",
+            new RowVersionRequestDto { RowVersion = draftPur3.RowVersion });
+        postPur3Res.EnsureSuccessStatusCode();
+
+        var createInvRes = await adminClient.PostAsJsonAsync("/api/invoices", new CreateInvoiceDto
+        {
+            CustomerId = customer.Id,
+            InvoiceDate = DateTime.UtcNow,
+            IdempotencyKey = $"sl-inv-{suffix}",
+            Items = [new SaveInvoiceItemDto { ItemId = item.Id, Quantity = 2 }]
+        });
+        createInvRes.EnsureSuccessStatusCode();
+        var draftInv = await createInvRes.Content.ReadFromJsonAsync<InvoiceDto>();
+        Assert.NotNull(draftInv);
+
+        var finInvRes = await adminClient.PostAsJsonAsync(
+            $"/api/invoices/{draftInv.Id}/finalize",
+            new RowVersionRequestDto { RowVersion = draftInv.RowVersion });
+        finInvRes.EnsureSuccessStatusCode();
+        var finalizedInv = await finInvRes.Content.ReadFromJsonAsync<InvoiceDto>();
+        Assert.NotNull(finalizedInv);
+
+        // 5. One SaleCancelIn entry
+        var cancelInvRes = await adminClient.PostAsJsonAsync(
+            $"/api/invoices/{finalizedInv.Id}/cancel",
+            new CancelInvoiceDto { RowVersion = finalizedInv.RowVersion, Reason = "Test invoice cancel" });
+        cancelInvRes.EnsureSuccessStatusCode();
+
+        // Total entries for item.Id = 6 (3 PurchaseIn, 1 PurchaseCancelOut, 1 SaleOut, 1 SaleCancelIn)
+        var allDefault = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}");
+        Assert.NotNull(allDefault);
+        Assert.Equal(6, allDefault.TotalCount);
+
+        var allKeyword = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=All");
+        Assert.NotNull(allKeyword);
+        Assert.Equal(6, allKeyword.TotalCount);
+
+        var allWhitespace = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=%20%20");
+        Assert.NotNull(allWhitespace);
+        Assert.Equal(6, allWhitespace.TotalCount);
+
+        // PurchaseIn: 3 entries, test pagination + totalCount
+        var purchaseInAll = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=PurchaseIn");
+        Assert.NotNull(purchaseInAll);
+        Assert.Equal(3, purchaseInAll.TotalCount);
+        Assert.Equal(3, purchaseInAll.Items.Count);
+        Assert.All(purchaseInAll.Items, x => Assert.Equal("PurchaseIn", x.MovementType));
+
+        var purchaseInPage1 = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=PurchaseIn&page=1&pageSize=2");
+        Assert.NotNull(purchaseInPage1);
+        Assert.Equal(3, purchaseInPage1.TotalCount);
+        Assert.Equal(2, purchaseInPage1.Items.Count);
+        Assert.All(purchaseInPage1.Items, x => Assert.Equal("PurchaseIn", x.MovementType));
+
+        var purchaseInPage2 = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=PurchaseIn&page=2&pageSize=2");
+        Assert.NotNull(purchaseInPage2);
+        Assert.Equal(3, purchaseInPage2.TotalCount);
+        var page2Entry = Assert.Single(purchaseInPage2.Items);
+        Assert.Equal("PurchaseIn", page2Entry.MovementType);
+        Assert.DoesNotContain(purchaseInPage1.Items, x => x.Id == page2Entry.Id);
+
+        // PurchaseCancelOut: 1 entry
+        var purchaseCancelOut = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=PurchaseCancelOut");
+        Assert.NotNull(purchaseCancelOut);
+        Assert.Equal(1, purchaseCancelOut.TotalCount);
+        Assert.Equal("PurchaseCancelOut", Assert.Single(purchaseCancelOut.Items).MovementType);
+
+        // SaleOut: 1 entry
+        var saleOut = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=SaleOut");
+        Assert.NotNull(saleOut);
+        Assert.Equal(1, saleOut.TotalCount);
+        Assert.Equal("SaleOut", Assert.Single(saleOut.Items).MovementType);
+
+        // SaleCancelIn: 1 entry
+        var saleCancelIn = await adminClient.GetFromJsonAsync<PagedResultDto<StockLedgerDto>>(
+            $"/api/stock-ledger?itemId={item.Id}&movementType=SaleCancelIn");
+        Assert.NotNull(saleCancelIn);
+        Assert.Equal(1, saleCancelIn.TotalCount);
+        Assert.Equal("SaleCancelIn", Assert.Single(saleCancelIn.Items).MovementType);
+
+        // Invalid movementType values must return HTTP 400 Bad Request
+        Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.GetAsync($"/api/stock-ledger?itemId={item.Id}&movementType=InvalidType")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.GetAsync($"/api/stock-ledger?itemId={item.Id}&movementType=PurchaseCancel")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.GetAsync($"/api/stock-ledger?itemId={item.Id}&movementType=99")).StatusCode);
+    }
+
     private static async Task<PurchaseDto> CreateAndPostAsync(
         HttpClient adminClient,
         int supplierId,
@@ -638,7 +782,7 @@ public class PurchasesStockTests : IClassFixture<BillingAppWebFactory>
 
     private sealed class StubStockLedgerRepository : IStockLedgerRepository
     {
-        public Task<(IReadOnlyList<StockLedger> Items, int TotalCount)> GetPagedAsync(int? itemId, DateTime? fromDate, DateTime? toDate, int page, int pageSize) => throw new NotImplementedException();
+        public Task<(IReadOnlyList<StockLedger> Items, int TotalCount)> GetPagedAsync(int? itemId, StockMovementType? movementType, DateTime? fromDate, DateTime? toDate, int page, int pageSize) => throw new NotImplementedException();
         public void AddRange(IEnumerable<StockLedger> entries) => throw new NotImplementedException();
     }
 
