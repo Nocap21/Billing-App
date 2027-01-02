@@ -128,6 +128,69 @@ public class MastersTests : IClassFixture<BillingAppWebFactory>
     }
 
     [Fact]
+    public async Task CreateItem_NegativeReorderLevel_Returns400()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (category, taxRate) = await CreateCategoryAndTaxRateAsync(adminClient, suffix);
+
+        var response = await adminClient.PostAsJsonAsync("/api/items", new CreateItemDto
+        {
+            Code = $"NEGRL-{suffix}",
+            Name = "Negative Reorder Item",
+            CategoryId = category.Id,
+            TaxRateId = taxRate.Id,
+            PurchasePrice = 10m,
+            SalePrice = 50m,
+            ReorderLevel = -1
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateItem_NegativeReorderLevel_Returns400()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (category, taxRate) = await CreateCategoryAndTaxRateAsync(adminClient, suffix);
+
+        var createResponse = await adminClient.PostAsJsonAsync("/api/items", new CreateItemDto
+        {
+            Code = $"UPDRL-{suffix}",
+            Name = "Valid Reorder Item",
+            CategoryId = category.Id,
+            TaxRateId = taxRate.Id,
+            PurchasePrice = 10m,
+            SalePrice = 50m,
+            ReorderLevel = 5
+        });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var created = await createResponse.Content.ReadFromJsonAsync<ItemDto>();
+        Assert.NotNull(created);
+
+        var updateResponse = await adminClient.PutAsJsonAsync($"/api/items/{created.Id}", new UpdateItemDto
+        {
+            Code = created.Code,
+            Name = created.Name,
+            CategoryId = created.CategoryId,
+            TaxRateId = created.TaxRateId,
+            PurchasePrice = created.PurchasePrice,
+            SalePrice = created.SalePrice,
+            ReorderLevel = -1,
+            RowVersion = created.RowVersion
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+    }
+
+    [Fact]
     public async Task CurrentStockInRequest_IsIgnoredOnCreateAndUpdate()
     {
         using var adminClient = await CreateAuthorizedClientAsync(
