@@ -190,12 +190,13 @@ public class ReportExportService : IReportExportService
         var totalCurrentStock = rows.Sum(x => (long)x.CurrentStock);
         var totalReorderLevel = rows.Sum(x => (long)x.ReorderLevel);
         var totalShortfall = rows.Sum(x => (long)x.Shortfall);
+        var totalEstimatedRestockCost = rows.Sum(x => x.EstimatedRestockCost);
 
         var bytes = BuildWorkbook(
             "Low Stock",
             "Low Stock Report",
             "Active items at or below reorder level",
-            ["Code", "Item Name", "Category", "Current Stock", "Reorder Level", "Shortfall"],
+            ["Code", "Item Name", "Category", "Current Stock", "Reorder Level", "Shortfall", "Est. Restock Cost"],
             ws =>
             {
                 var rowIdx = 3;
@@ -207,6 +208,7 @@ public class ReportExportService : IReportExportService
                     SetQuantityCell(ws.Cell(rowIdx, 4), item.CurrentStock);
                     SetQuantityCell(ws.Cell(rowIdx, 5), item.ReorderLevel);
                     SetQuantityCell(ws.Cell(rowIdx, 6), item.Shortfall);
+                    SetMoneyCell(ws.Cell(rowIdx, 7), item.EstimatedRestockCost);
                     rowIdx++;
                 }
 
@@ -214,7 +216,8 @@ public class ReportExportService : IReportExportService
                 SetQuantityCell(ws.Cell(rowIdx, 4), totalCurrentStock);
                 SetQuantityCell(ws.Cell(rowIdx, 5), totalReorderLevel);
                 SetQuantityCell(ws.Cell(rowIdx, 6), totalShortfall);
-                StyleTotalsRow(ws, rowIdx, 6);
+                SetMoneyCell(ws.Cell(rowIdx, 7), totalEstimatedRestockCost);
+                StyleTotalsRow(ws, rowIdx, 7);
             });
 
         return OkFile("low-stock", bytes);

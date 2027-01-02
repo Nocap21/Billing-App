@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, EMPTY, finalize, Subject, switchMap, tap } from 'rxjs';
@@ -14,7 +15,7 @@ import { PaginationBarComponent } from '../../../shared/components/pagination-ba
 @Component({
   selector: 'app-low-stock-report-page',
   standalone: true,
-  imports: [PaginationBarComponent],
+  imports: [DecimalPipe, PaginationBarComponent],
   templateUrl: './low-stock-report-page.component.html',
 })
 export class LowStockReportPageComponent implements OnInit {
@@ -75,11 +76,9 @@ export class LowStockReportPageComponent implements OnInit {
       .subscribe({
         next: (response) => saveBlobResponse(response, 'low-stock-report.xlsx'),
         error: (err: unknown) => {
-          void extractBlobApiErrorMessage(err, 'Failed to export low-stock report.').then(
-            (msg) => {
-              this.error.set(msg);
-            },
-          );
+          void extractBlobApiErrorMessage(err, 'Failed to export low-stock report.').then((msg) => {
+            this.error.set(msg);
+          });
         },
       });
   }

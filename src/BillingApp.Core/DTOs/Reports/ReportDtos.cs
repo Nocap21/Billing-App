@@ -111,6 +111,8 @@ public class LowStockReportRowDto
     public int CurrentStock { get; set; }
     public int ReorderLevel { get; set; }
     public int Shortfall { get; set; }
+    public decimal PurchasePrice { get; set; }
+    public decimal EstimatedRestockCost { get; set; }
 }
 
 public class OutstandingReportDto

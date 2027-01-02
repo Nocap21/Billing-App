@@ -206,28 +206,15 @@ public class ReportRepository : IReportRepository
 
     public async Task<PagedResultDto<LowStockReportRowDto>> GetLowStockReportAsync(int page, int pageSize)
     {
-        var query = _dbContext.Items
-            .AsNoTracking()
-            .Where(x => x.IsActive && x.CurrentStock <= x.ReorderLevel);
+        var query = BuildLowStockQuery();
 
         var totalCount = await query.CountAsync();
-        var items = await query
-            .OrderByDescending(x => x.ReorderLevel - x.CurrentStock)
-            .ThenBy(x => x.Name)
-            .ThenBy(x => x.Id)
+        var items = await ProjectLowStockRows(query)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(x => new LowStockReportRowDto
-            {
-                Id = x.Id,
-                Code = x.Code,
-                Name = x.Name,
-                CategoryName = x.Category != null ? x.Category.Name : string.Empty,
-                CurrentStock = x.CurrentStock,
-                ReorderLevel = x.ReorderLevel,
-                Shortfall = x.ReorderLevel - x.CurrentStock
-            })
             .ToListAsync();
+
+        RoundEstimatedRestockCosts(items);
 
         return new PagedResultDto<LowStockReportRowDto>
         {
@@ -677,21 +664,11 @@ public class ReportRepository : IReportRepository
         => BuildLowStockQuery().CountAsync();
 
     public async Task<IReadOnlyList<LowStockReportRowDto>> GetLowStockReportExportAsync()
-        => await BuildLowStockQuery()
-            .OrderByDescending(x => x.ReorderLevel - x.CurrentStock)
-            .ThenBy(x => x.Name)
-            .ThenBy(x => x.Id)
-            .Select(x => new LowStockReportRowDto
-            {
-                Id = x.Id,
-                Code = x.Code,
-                Name = x.Name,
-                CategoryName = x.Category != null ? x.Category.Name : string.Empty,
-                CurrentStock = x.CurrentStock,
-                ReorderLevel = x.ReorderLevel,
-                Shortfall = x.ReorderLevel - x.CurrentStock
-            })
-            .ToListAsync();
+    {
+        var items = await ProjectLowStockRows(BuildLowStockQuery()).ToListAsync();
+        RoundEstimatedRestockCosts(items);
+        return items;
+    }
 
     public Task<int> CountOutstandingReportRowsAsync(DateTime utcEndExclusive, int? customerId)
         => BuildOutstandingQuery(utcEndExclusive, customerId).CountAsync();
@@ -782,6 +759,32 @@ public class ReportRepository : IReportRepository
         => _dbContext.Items
             .AsNoTracking()
             .Where(x => x.IsActive && x.CurrentStock <= x.ReorderLevel);
+
+    private static IQueryable<LowStockReportRowDto> ProjectLowStockRows(IQueryable<Item> query)
+        => query
+            .OrderByDescending(x => x.ReorderLevel - x.CurrentStock)
+            .ThenBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .Select(x => new LowStockReportRowDto
+            {
+                Id = x.Id,
+                Code = x.Code,
+                Name = x.Name,
+                CategoryName = x.Category != null ? x.Category.Name : string.Empty,
+                CurrentStock = x.CurrentStock,
+                ReorderLevel = x.ReorderLevel,
+                Shortfall = x.ReorderLevel - x.CurrentStock,
+                PurchasePrice = x.PurchasePrice,
+                EstimatedRestockCost = (x.ReorderLevel - x.CurrentStock) * x.PurchasePrice
+            });
+
+    private static void RoundEstimatedRestockCosts(IEnumerable<LowStockReportRowDto> rows)
+    {
+        foreach (var row in rows)
+        {
+            row.EstimatedRestockCost = RoundMoney(row.EstimatedRestockCost);
+        }
+    }
 
     private IQueryable<Invoice> BuildOutstandingQuery(DateTime utcEndExclusive, int? customerId)
     {
