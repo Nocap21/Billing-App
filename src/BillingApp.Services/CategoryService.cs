@@ -53,6 +53,7 @@ public class CategoryService : ICategoryService
         var category = new Category
         {
             Name = name,
+            Description = DocumentHelpers.TrimOrNull(request.Description),
             IsActive = true,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -89,6 +90,7 @@ public class CategoryService : ICategoryService
         }
 
         category.Name = name;
+        category.Description = DocumentHelpers.TrimOrNull(request.Description);
         category.UpdatedAtUtc = DateTime.UtcNow;
 
         try
@@ -124,6 +126,7 @@ public class CategoryService : ICategoryService
     {
         Id = category.Id,
         Name = category.Name,
+        Description = category.Description,
         IsActive = category.IsActive,
         CreatedAtUtc = category.CreatedAtUtc,
         UpdatedAtUtc = category.UpdatedAtUtc

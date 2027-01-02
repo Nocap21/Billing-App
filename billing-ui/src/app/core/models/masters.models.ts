@@ -15,6 +15,7 @@ export interface ListQueryParams {
 export interface Category {
   id: number;
   name: string;
+  description: string | null;
   isActive: boolean;
   createdAtUtc: string;
   updatedAtUtc: string;
@@ -22,6 +23,7 @@ export interface Category {
 
 export interface SaveCategoryRequest {
   name: string;
+  description?: string | null;
 }
 
 export interface TaxRate {
