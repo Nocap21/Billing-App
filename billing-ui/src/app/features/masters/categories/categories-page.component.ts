@@ -37,6 +37,7 @@ export class CategoriesPageComponent implements OnInit {
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(100)]],
+    description: ['', [Validators.maxLength(250)]],
   });
 
   private readonly loadTrigger$ = new Subject<void>();
@@ -107,14 +108,14 @@ export class CategoriesPageComponent implements OnInit {
   openCreate(): void {
     this.editingId.set(null);
     this.formError.set(null);
-    this.form.reset({ name: '' });
+    this.form.reset({ name: '', description: '' });
     this.showForm.set(true);
   }
 
   openEdit(category: Category): void {
     this.editingId.set(category.id);
     this.formError.set(null);
-    this.form.reset({ name: category.name });
+    this.form.reset({ name: category.name, description: category.description ?? '' });
     this.showForm.set(true);
   }
 
@@ -133,7 +134,12 @@ export class CategoriesPageComponent implements OnInit {
     this.isSaving.set(true);
     this.formError.set(null);
 
-    const payload = this.form.getRawValue();
+    const raw = this.form.getRawValue();
+    const trimmedDescription = raw.description.trim();
+    const payload = {
+      name: raw.name,
+      description: trimmedDescription ? trimmedDescription : null,
+    };
     const id = this.editingId();
     const request$ = id
       ? this.mastersService.updateCategory(id, payload)

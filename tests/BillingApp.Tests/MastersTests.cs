@@ -428,4 +428,187 @@ public class MastersTests : IClassFixture<BillingAppWebFactory>
             new RowVersionRequestDto { RowVersion = deactivated.RowVersion });
         Assert.Equal(HttpStatusCode.BadRequest, activateWhileTaxInactive.StatusCode);
     }
+
+    [Fact]
+    public async Task CreateCategory_WithPaddedDescription_TrimsAndPersistsDescription()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new
+        {
+            name = $"DescCat-{suffix}",
+            description = "  Beverages & Snacks  "
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var createdDoc = await createRes.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.NotNull(createdDoc);
+        Assert.True(
+            createdDoc.RootElement.TryGetProperty("description", out var descProp),
+            "Missing 'description' property on CategoryDto.");
+        Assert.Equal("Beverages & Snacks", descProp.GetString());
+
+        var id = createdDoc.RootElement.GetProperty("id").GetInt32();
+        var fetchedDoc = await adminClient.GetFromJsonAsync<JsonDocument>($"/api/categories/{id}");
+        Assert.NotNull(fetchedDoc);
+        Assert.True(
+            fetchedDoc.RootElement.TryGetProperty("description", out var fetchedDesc),
+            "Missing 'description' property on GET CategoryDto.");
+        Assert.Equal("Beverages & Snacks", fetchedDesc.GetString());
+    }
+
+    [Fact]
+    public async Task CreateCategory_WithWhitespaceDescription_NormalizesToNull()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new
+        {
+            name = $"WsCat-{suffix}",
+            description = "   \t  "
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var createdDoc = await createRes.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.NotNull(createdDoc);
+        Assert.True(
+            createdDoc.RootElement.TryGetProperty("description", out var descProp),
+            "Missing 'description' property on CategoryDto.");
+        Assert.Equal(JsonValueKind.Null, descProp.ValueKind);
+    }
+
+    [Fact]
+    public async Task UpdateCategory_WithDescription_UpdatesDescription()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new
+        {
+            name = $"UpdCat-{suffix}"
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<CategoryDto>();
+        Assert.NotNull(created);
+
+        var updateRes = await adminClient.PutAsJsonAsync($"/api/categories/{created.Id}", new
+        {
+            name = created.Name,
+            description = "  Updated category notes  "
+        });
+        Assert.Equal(HttpStatusCode.OK, updateRes.StatusCode);
+
+        var updatedDoc = await updateRes.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.NotNull(updatedDoc);
+        Assert.True(
+            updatedDoc.RootElement.TryGetProperty("description", out var updatedDesc),
+            "Missing 'description' property on updated CategoryDto.");
+        Assert.Equal("Updated category notes", updatedDesc.GetString());
+    }
+
+    [Fact]
+    public async Task UpdateCategory_WithWhitespaceDescription_NormalizesToNull()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new
+        {
+            name = $"UpdWsCat-{suffix}",
+            description = "Initial notes"
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<CategoryDto>();
+        Assert.NotNull(created);
+
+        var clearRes = await adminClient.PutAsJsonAsync($"/api/categories/{created.Id}", new
+        {
+            name = created.Name,
+            description = "    "
+        });
+        Assert.Equal(HttpStatusCode.OK, clearRes.StatusCode);
+
+        var clearedDoc = await clearRes.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.NotNull(clearedDoc);
+        Assert.True(
+            clearedDoc.RootElement.TryGetProperty("description", out var clearedDesc),
+            "Missing 'description' property on cleared CategoryDto.");
+        Assert.Equal(JsonValueKind.Null, clearedDesc.ValueKind);
+    }
+
+    [Fact]
+    public async Task CreateCategory_WithDescriptionOver250Chars_ReturnsBadRequest()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var tooLongDescription = new string('A', 251);
+
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new
+        {
+            name = $"LongCat-{suffix}",
+            description = tooLongDescription
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, createRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateCategory_WithDescriptionOver250Chars_ReturnsBadRequest()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new
+        {
+            name = $"LongUpdCat-{suffix}"
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<CategoryDto>();
+        Assert.NotNull(created);
+
+        var tooLongDescription = new string('B', 251);
+        var updateRes = await adminClient.PutAsJsonAsync($"/api/categories/{created.Id}", new
+        {
+            name = created.Name,
+            description = tooLongDescription
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateCategory_WithoutDescription_RemainsSupported()
+    {
+        using var adminClient = await CreateAuthorizedClientAsync(
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryDto
+        {
+            Name = $"NoDescCat-{suffix}"
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var created = await createRes.Content.ReadFromJsonAsync<CategoryDto>();
+        Assert.NotNull(created);
+        Assert.True(created.Id > 0);
+        Assert.Equal($"NoDescCat-{suffix}", created.Name);
+        Assert.True(created.IsActive);
+    }
 }
