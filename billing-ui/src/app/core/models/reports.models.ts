@@ -64,6 +64,8 @@ export interface LowStockReportRow {
   currentStock: number;
   reorderLevel: number;
   shortfall: number;
+  purchasePrice: number;
+  estimatedRestockCost: number;
 }
 
 export interface CustomerOutstandingSubtotal {

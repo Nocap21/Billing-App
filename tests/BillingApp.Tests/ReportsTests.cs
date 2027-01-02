@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BillingApp.Core.Common;
 using BillingApp.Core.DTOs.Auth;
 using BillingApp.Core.DTOs.Invoices;
@@ -537,6 +538,56 @@ public class ReportsTests : IClassFixture<BillingAppWebFactory>
     }
 
     [Fact]
+    public async Task LowStockReport_ReturnsPurchasePriceAndEstimatedRestockCost()
+    {
+        await using var factory = new BillingAppWebFactory();
+        await factory.InitializeAsync();
+        var admin = await CreateAuthorizedClientAsync(
+            factory,
+            BillingAppWebFactory.AdminEmail,
+            BillingAppWebFactory.AdminPassword);
+
+        // Shortfall 8 * 50.00 = 400.00
+        var (_, item1, _) = await SetupCustomerAndStockedItemAsync(
+            admin, "RC1", initialStock: 2, reorderLevel: 10, purchasePrice: 50.00m);
+        // Shortfall 0 * 12.34 = 0.00
+        var (_, item2, _) = await SetupCustomerAndStockedItemAsync(
+            admin, "RC2", initialStock: 5, reorderLevel: 5, purchasePrice: 12.34m);
+        // Shortfall 1 * 10.025 = 10.025 -> 10.03 (MidpointRounding.AwayFromZero)
+        var (_, item3, _) = await SetupCustomerAndStockedItemAsync(
+            admin, "RC3", initialStock: 1, reorderLevel: 2, purchasePrice: 10.025m);
+
+        var doc = await admin.GetFromJsonAsync<JsonDocument>("/api/reports/low-stock");
+        Assert.NotNull(doc);
+
+        var root = doc.RootElement;
+        Assert.Equal(3, root.GetProperty("totalCount").GetInt32());
+
+        var items = root.GetProperty("items");
+        Assert.Equal(3, items.GetArrayLength());
+
+        var rowById = items.EnumerateArray().ToDictionary(x => x.GetProperty("id").GetInt32());
+
+        Assert.True(rowById[item1.Id].TryGetProperty("purchasePrice", out var price1), "Missing purchasePrice on LowStockReportRowDto.");
+        Assert.True(rowById[item1.Id].TryGetProperty("estimatedRestockCost", out var cost1), "Missing estimatedRestockCost on LowStockReportRowDto.");
+        Assert.Equal(50.00m, price1.GetDecimal());
+        Assert.Equal(400.00m, cost1.GetDecimal());
+        Assert.Equal(8, rowById[item1.Id].GetProperty("shortfall").GetInt32());
+
+        Assert.True(rowById[item2.Id].TryGetProperty("purchasePrice", out var price2), "Missing purchasePrice on LowStockReportRowDto.");
+        Assert.True(rowById[item2.Id].TryGetProperty("estimatedRestockCost", out var cost2), "Missing estimatedRestockCost on LowStockReportRowDto.");
+        Assert.Equal(12.34m, price2.GetDecimal());
+        Assert.Equal(0.00m, cost2.GetDecimal());
+        Assert.Equal(0, rowById[item2.Id].GetProperty("shortfall").GetInt32());
+
+        Assert.True(rowById[item3.Id].TryGetProperty("purchasePrice", out var price3), "Missing purchasePrice on LowStockReportRowDto.");
+        Assert.True(rowById[item3.Id].TryGetProperty("estimatedRestockCost", out var cost3), "Missing estimatedRestockCost on LowStockReportRowDto.");
+        Assert.Equal(10.03m, price3.GetDecimal());
+        Assert.Equal(10.03m, cost3.GetDecimal());
+        Assert.Equal(1, rowById[item3.Id].GetProperty("shortfall").GetInt32());
+    }
+
+    [Fact]
     public async Task LowStockReportExport_FooterShortfall_EqualsSumOfIndividualShortfalls()
     {
         await using var factory = new BillingAppWebFactory();
@@ -547,11 +598,29 @@ public class ReportsTests : IClassFixture<BillingAppWebFactory>
             BillingAppWebFactory.AdminEmail,
             BillingAppWebFactory.AdminPassword);
 
+        // Shortfall 8 * 20.00 = 160.00
         await SetupCustomerAndStockedItemAsync(
             admin,
             "LS1",
             initialStock: 2,
-            reorderLevel: 10);
+            reorderLevel: 10,
+            purchasePrice: 20.00m);
+
+        // Shortfall 3 * 15.50 = 46.50
+        await SetupCustomerAndStockedItemAsync(
+            admin,
+            "LS2",
+            initialStock: 1,
+            reorderLevel: 4,
+            purchasePrice: 15.50m);
+
+        // Shortfall 0 * 99.99 = 0.00
+        await SetupCustomerAndStockedItemAsync(
+            admin,
+            "LS3",
+            initialStock: 5,
+            reorderLevel: 5,
+            purchasePrice: 99.99m);
 
         var response = await admin.GetAsync("/api/reports/low-stock/export");
         response.EnsureSuccessStatusCode();
@@ -563,9 +632,23 @@ public class ReportsTests : IClassFixture<BillingAppWebFactory>
 
         var worksheet = workbook.Worksheet("Low Stock");
 
-        // Data starts at row 3; the totals row follows the data.
+        Assert.Equal("Est. Restock Cost", worksheet.Cell(2, 7).GetString());
+
+        // Data starts at row 3, ordered by Shortfall descending (LS1: 8, LS2: 3, LS3: 0).
+        Assert.Equal(160.00m, Convert.ToDecimal(worksheet.Cell(3, 7).GetDouble()));
+        Assert.Equal("0.00", worksheet.Cell(3, 7).Style.NumberFormat.Format);
+
+        Assert.Equal(46.50m, Convert.ToDecimal(worksheet.Cell(4, 7).GetDouble()));
+        Assert.Equal("0.00", worksheet.Cell(4, 7).Style.NumberFormat.Format);
+
+        Assert.Equal(0.00m, Convert.ToDecimal(worksheet.Cell(5, 7).GetDouble()));
+        Assert.Equal("0.00", worksheet.Cell(5, 7).Style.NumberFormat.Format);
+
+        // The totals row follows the data.
         var totalRow = worksheet.LastRowUsed()!.RowNumber();
 
-        Assert.Equal(8, worksheet.Cell(totalRow, 6).GetValue<long>());
+        Assert.Equal(11, worksheet.Cell(totalRow, 6).GetValue<long>());
+        Assert.Equal(206.50m, Convert.ToDecimal(worksheet.Cell(totalRow, 7).GetDouble()));
+        Assert.Equal("0.00", worksheet.Cell(totalRow, 7).Style.NumberFormat.Format);
     }
 }

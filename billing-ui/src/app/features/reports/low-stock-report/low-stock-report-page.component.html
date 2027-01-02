@@ -10,7 +10,9 @@
       >
         {{ isExporting() ? 'Exporting...' : 'Export to Excel' }}
       </button>
-      <button type="button" class="btn btn-outline-primary btn-sm" (click)="refresh()">Refresh</button>
+      <button type="button" class="btn btn-outline-primary btn-sm" (click)="refresh()">
+        Refresh
+      </button>
     </div>
   </div>
 
@@ -43,6 +45,7 @@
               <th class="text-end">Current Stock</th>
               <th class="text-end">Reorder Level</th>
               <th class="text-end">Shortfall</th>
+              <th class="text-end">Est. Restock Cost</th>
             </tr>
           </thead>
           <tbody>
@@ -54,6 +57,7 @@
                 <td class="text-end">{{ row.currentStock }}</td>
                 <td class="text-end">{{ row.reorderLevel }}</td>
                 <td class="text-end fw-semibold text-danger">{{ row.shortfall }}</td>
+                <td class="text-end">{{ row.estimatedRestockCost | number: '1.2-2' }}</td>
               </tr>
             }
           </tbody>
